@@ -329,27 +329,30 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             bodyScale = from + (1 - from) * MathF.Sin(MathF.PI / 2 * progress);
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
-        updateRing(headScale * Width, remaining, progress, approachOpacity);
+        updateRing(headScale * Width, remaining, approachOpacity);
         core.Colour = HitObject.RhythmColour ?? (bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour);
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
     }
 
-    private void updateRing(float finalDiameter, double remaining, float progress, float opacity)
+    private static float ease(float from, float to, double fraction)
     {
-        // Shrink from the available clearance for the whole approach, even near an edge.
-        float initialDiameter = Math.Min(finalDiameter * 2.25f, HitObject.RingDiameter * viewportFit);
-        // Without a growing note inside it, even a crowded ring needs room to close.
-        if (traceable) finalDiameter = Math.Min(finalDiameter, initialDiameter * .65f);
-        // Reserve part of the travel for a quick close just before the beat.
-        // In a tight space the ring can finish inside the white rim without growing past the clearance.
-        float close = (float)Math.Clamp(1 - remaining / Math.Min(110, InitialLifetimeOffset), 0, 1);
-        close = close * close * (3 - 2 * close);
-        float gap = initialDiameter - finalDiameter;
-        float travel = Math.Min(gap * .4f, finalDiameter * .45f);
-        float diameter = initialDiameter - (gap - travel) * progress - Math.Max(travel, finalDiameter * .12f) * close;
+        float t = (float)Math.Clamp(fraction, 0, 1);
+        return float.Lerp(from, to, t * t * (3 - 2 * t));
+    }
+
+    private void updateRing(float headDiameter, double remaining, float opacity)
+    {
+        // Scan and Guided spawn at quarter size. Aim starts at full size.
+        float spawn = headDiameter * (.25f + .75f * Field.Aim);
+        float peak = Math.Min(headDiameter * 2.25f, HitObject.RingDiameter * viewportFit);
+        float start = Math.Min(1.5f * spawn, peak);
+        double closeTime = Math.Min(110, InitialLifetimeOffset * .3);
+        float diameter = remaining > closeTime
+            ? ease(start, peak, (InitialLifetimeOffset - remaining) / (InitialLifetimeOffset - closeTime))
+            : ease(peak, headDiameter * .65f, 1 - remaining / closeTime);
         ring.Size = new Vector2(diameter);
         ring.InnerRadius = 5.2f * viewportFit / Math.Max(1, ring.Width);
-        bool showRing = traceable || (progress < 1 && !held.HasValue);
+        bool showRing = traceable || (remaining > 0 && !held.HasValue);
         if (hideRing || StartScale.HasValue || HitObject.PracticeBeatLength.HasValue) showRing = false;
         ring.Alpha = !showRing ? 0 : opacity * (traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim));
     }
@@ -358,22 +361,31 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     {
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
-        // Open the striped rail from the centre during the note's eased fade-in.
-        // On contact widen it further, then return to the shared column width.
-        float widthScale = bar.Full ? bar.Alpha : 1;
-        if (bar.Full && held.HasValue && time > pressedAt && time < HitObject.EndTime)
-        {
-            double duration = HitObject.EndTime - pressedAt;
-            double attack = Math.Min(120, duration / 3);
-            double t = Math.Min((time - pressedAt) / attack, (HitObject.EndTime - time) / (duration - attack));
-            widthScale += .5f * (float)(t * t * (3 - 2 * t));
-        }
-        // Keep the short rectangle proportional to the emerging head, with fixed vertical endpoints.
-        bar.Scale = new Vector2(!bar.Full && !traceable ? head.Scale.X : viewportFit * widthScale, 1);
+        // Short pills fade at a fixed width. Neither animation moves the endpoints.
+        bar.Scale = new Vector2(viewportFit * (bar.Full ? longHoldScale() : 1), 1);
         if (holdProgress != null)
             holdProgress.Progress = !bar.Full && bar.Height > 0
                 ? bar.FilledHeight / bar.Height
                 : Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
+    }
+
+    private float thinScale => 2f / bar.Width;
+
+    private float longHoldScale()
+    {
+        // Open over the entire approach. An early press continues from that exact width.
+        double openingTime = held.HasValue ? pressedAt : Time.Current;
+        float opening = ease(thinScale, 1, 1 + (openingTime - HitObject.StartTime) / InitialLifetimeOffset);
+        if (!held.HasValue) return opening;
+
+        double duration = HitObject.EndTime - pressedAt;
+        double elapsed = Time.Current - pressedAt;
+        // A very short reversal may have too little time for a separate widening phase.
+        if (duration < 240) return ease(opening, thinScale, elapsed / Math.Max(160, duration));
+        double rise = Math.Min(240, duration / 3);
+        return elapsed < rise
+            ? ease(opening, 1.5f, elapsed / rise)
+            : ease(1.5f, thinScale, (elapsed - rise) / (duration - rise));
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
@@ -389,8 +401,10 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             if (bar != null) bar.Alpha = 0;
             return;
         }
-        if (bar?.Full == true && bar.Scale.X > viewportFit)
-            bar.ScaleTo(new Vector2(viewportFit, 1), 90, Easing.OutQuad);
+        // A miss or early release can leave the column partway through either phase.
+        bool finishSqueeze = bar?.Full == true && bar.Scale.X > viewportFit * thinScale;
+        if (finishSqueeze)
+            bar.ScaleTo(new Vector2(viewportFit * thinScale, 1), 160, Easing.InOutSine);
         if (state == ArmedState.Miss || (HitObject.Chain && Result.Type == HitResult.Meh && pressGrade == HitResult.None))
         {
             // Fade the entire unplayed note together, including the rail and Traceable outlines.
@@ -400,15 +414,21 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (bar == null && !HitObject.Chain && pressGrade is HitResult.Perfect or HitResult.Good)
         {
             rim.Alpha = 0;
-            ring.Size = new Vector2(head.DrawWidth * head.Scale.X);
-            ring.InnerRadius = 1 - core.Width;
+            // An early tap continues the visible approach ring from its current size.
+            // Once it has disappeared, use the head's rim for the hit effect.
+            if (ring.Alpha == 0)
+            {
+                ring.Size = new Vector2(head.DrawWidth * head.Scale.X);
+                ring.InnerRadius = 1 - core.Width;
+            }
             ring.Alpha = 1;
             ring.ScaleTo(.08f, 90, Easing.OutQuad).FadeOut(90);
         }
         else ring.Alpha = 0;
         head.FadeOut(80);
         count.FadeOut(40);
-        bar?.FadeOut(100);
+        if (finishSqueeze) bar.Delay(110).FadeOut(100);
+        else bar?.FadeOut(100);
         this.Delay(210).FadeOut(NoteLayout.Feedback - 210).Expire();
     }
 }

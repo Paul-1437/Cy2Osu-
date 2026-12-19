@@ -16,7 +16,7 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal keep their gold centres.
 
-In all three views, the outer circle contracts quickly during the last 110 ms before the beat. The note itself stays full-sized or continues growing. The outline is softer in Scan and starts closer to the note near the edge or in a crowd.
+The approach ring starts at 1.5 times the note's initial radius and expands until the last 110 ms before the beat. It then contracts quickly into the note. The note itself stays full-sized or continues growing. Near the edge or in a crowd, the ring expands only as far as the available space allows.
 
 When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Unplayed notes fade out over 240 ms after their hit window closes.
 
@@ -68,7 +68,7 @@ Leave a setting off to keep its usual behaviour. For example, if you only change
 Open **Mods → Difficulty Increase** to select visibility mods.
 
 - **Hidden (HD)** removes approach rings and fades notes before the beat. Enable **Only fade approach circles** to keep the note bodies visible. Held notes show their progress once pressed.
-- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
+- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the expanding and contracting approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
 - **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
 
 These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
@@ -142,7 +142,7 @@ Short and long holds show **EARLY** or **LATE** only when the first press earns 
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds have a rounded white bar at 75% opacity. Its fill follows the note colour with 20% less saturation. The striped long-hold bar widens as it appears, expands again on contact and narrows as you hold.
+For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width. Their rounded white bars reach 75% opacity and fill with the note colour at 20% less saturation. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 

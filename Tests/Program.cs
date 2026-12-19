@@ -670,8 +670,16 @@ partial class Smoke : osu.Framework.Game
             return target;
         }
         var tap = add(.25f, 0);
+        var earlyTap = add(.12f, 0);
         var shortHold = add(.5f, 300);
         var crowded = add(.75f, 0, 136);
+        float spawn = 0;
+        Scheduler.AddDelayed(() =>
+        {
+            spawn = tap.Ring.Width;
+            if (Math.Abs(spawn / tap.Diameter - 1.5f) > .03f || shortHold.Ring.Width != spawn)
+                throw new Exception($"Expected a ring 1.5x the starting head, got {spawn} / {tap.Diameter}");
+        }, 60);
         foreach (int delay in new[] { 100, 230, 380, 500 })
             Scheduler.AddDelayed(() =>
             {
@@ -679,8 +687,8 @@ partial class Smoke : osu.Framework.Game
                 if (shortHold.Bar.Full || Math.Abs(shortHold.Bar.Alpha - expected) > .03f ||
                     shortHold.Bar.Alpha != shortHold.Head.Alpha || shortHold.Bar.Alpha != tap.Head.Alpha ||
                     shortHold.Alpha != 1 || shortHold.Bar.BorderThickness != 0 ||
-                    shortHold.Bar.Scale.X != shortHold.Head.Scale.X || shortHold.Bar.Scale.Y != 1)
-                    throw new Exception($"Short bar and head should fade together at {delay} ms, got {shortHold.Bar.Alpha}, {shortHold.Head.Alpha}");
+                    shortHold.Bar.Scale.X != 1 || shortHold.Bar.Scale.Y != 1)
+                    throw new Exception($"Short pill should fade at fixed width at {delay} ms, got {shortHold.Bar.Scale} and {shortHold.Bar.Alpha}");
             }, delay);
 
         float early = 0, before = 0, head = 0, tight = 0;
@@ -693,7 +701,15 @@ partial class Smoke : osu.Framework.Game
         }, 790);
         Scheduler.AddDelayed(() =>
         {
-            if (tap.Ring.Alpha <= 0 || tap.Judged || tap.Diameter <= head || before - tap.Ring.Width < 2 * (early - before) ||
+            float width = earlyTap.Ring.Width;
+            earlyTap.Press(Button.One);
+            if (earlyTap.Result.Type != HitResult.Good || earlyTap.Ring.Width != width)
+                throw new Exception("An early tap must continue the approach animation without resetting its diameter");
+        }, 825);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Ring.Alpha <= 0 || tap.Judged || tap.Diameter <= head || spawn >= early || early >= before ||
+                before - tap.Ring.Width < 2 * (before - early) || tap.Ring.Width >= tap.Diameter ||
                 shortHold.Ring.Width != tap.Ring.Width || crowded.Ring.Width >= tight || tight > crowded.Width)
                 throw new Exception("Only the outer ring should contract rapidly before the beat, including on crowded notes");
         }, 885);
@@ -701,8 +717,38 @@ partial class Smoke : osu.Framework.Game
         {
             if (tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width)
                 throw new Exception("Approach ring should close at the beat with a full-sized head");
-            Console.WriteLine("PASS short hold fade and pre-beat ring contraction on open and crowded notes");
+            Console.WriteLine("PASS fixed-width short hold fade and approach ring growth and contraction");
         }, 910);
+    }
+
+    private void checkColumnMotion()
+    {
+        var scan = new TestField();
+        Add(scan);
+        double start = Time.Current + 900;
+        var note = new Pulse { StartTime = start, Duration = 1800, Lane = .5f, Height = scan.Path.At(start) };
+        note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { OverallDifficulty = 5 });
+        var target = new TestTarget(note);
+        scan.Add(target);
+        Scheduler.AddDelayed(() => target.Press(Button.One), 770);
+        Scheduler.AddDelayed(() => target.Release(Button.One), 1150);
+        float previous = 0;
+        // Sample every frame through an early press and release, including the hand-off to the exit transform.
+        for (int delay = 100; delay <= 1330; delay += 5)
+        {
+            int frame = delay;
+            Scheduler.AddDelayed(() =>
+            {
+                float width = target.Bar.Scale.X * target.Bar.Width;
+                if (frame > 100 && (Math.Abs(width - previous) > 3.6f ||
+                    (frame <= 1010 && width < previous - .01f) || (frame >= 1020 && width > previous + .01f)))
+                    throw new Exception($"Long column width jumped at {frame} ms from {previous} to {width}");
+                if (frame == 1330 && Math.Abs(width - 2) > .01f)
+                    throw new Exception($"Early release should squeeze to a thin line, got {width}");
+                previous = width;
+            }, delay);
+        }
+        Scheduler.AddDelayed(() => Console.WriteLine("PASS long column width through early press and release"), 1340);
     }
 
     private void checkMissFade(double start)
@@ -885,6 +931,7 @@ partial class Smoke : osu.Framework.Game
         checkResultIcon();
         checkGameplayMods();
         checkApproach();
+        checkColumnMotion();
         checkPlate();
         var standardIcon = new OsuRuleset().CreateIcon();
         Add(new osu.Game.Graphics.Containers.ConstrainedIconContainer
@@ -1044,12 +1091,13 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() => keyboard.Key(Key.S), 135);
         Scheduler.AddDelayed(() =>
         {
-            restingWidth = boundary.Bar.Scale.X;
-            if (openingWidth <= 0 || openingWidth >= restingWidth || boundary.Bar.Width != b.Bar.Width ||
+            restingWidth = b.Bar.Scale.X;
+            if (openingWidth <= 0 || openingWidth >= boundary.Bar.Scale.X || boundary.Bar.Scale.X >= restingWidth ||
+                boundary.Bar.Alpha != 1 || boundary.Bar.Width != b.Bar.Width ||
                 boundary.Bar.Scale.Y != 1 || boundary.Bar.X != 0 || boundary.Bar.Origin != Anchor.TopCentre)
                 throw new Exception("The striped column should open from the centre to the width of a short hold");
-            if (a.Ring.Width >= scanRing || a.Ring.Width <= a.Diameter)
-                throw new Exception("Scan outline should close on the growing note");
+            if (a.Ring.Width <= scanRing || a.Ring.Width <= a.Diameter)
+                throw new Exception("Scan outline should grow until the closing animation");
             if (!gold.IsHit) throw new Exception("S should tap a gold link without mouse movement");
             field.CheckJudgement(gold, gold.Result.Type);
             if (!gold.Feedback.StartsWith("EARLY ") || !gold.Feedback.EndsWith(" MS") || gold.Result.TimeOffset >= 0)
@@ -1093,10 +1141,15 @@ partial class Smoke : osu.Framework.Game
         }, 600);
         Scheduler.AddDelayed(() =>
         {
-            if (Math.Abs(boundary.Bar.Scale.X / restingWidth - 1.5f) > .01f ||
+            if (Math.Abs(boundary.Bar.Scale.X / restingWidth - 1.25f) > .04f ||
                 boundary.Bar.Scale.Y != 1 || b.Bar.Scale.X != restingWidth)
-                throw new Exception("Only the long hold should widen on press, without stretching vertically");
+                throw new Exception("Only the long hold should widen gradually on press, without stretching vertically");
         }, 725);
+        Scheduler.AddDelayed(() =>
+        {
+            if (Math.Abs(boundary.Bar.Scale.X / restingWidth - 1.5f) > .01f)
+                throw new Exception("Long hold should finish widening smoothly");
+        }, 845);
         Scheduler.AddDelayed(() =>
         {
             if (b.Progress != 1 || b.Bar.FilledHeight != b.Bar.Height) throw new Exception("Short hold should complete its ring and column");
@@ -1154,7 +1207,7 @@ partial class Smoke : osu.Framework.Game
             Console.WriteLine("PASS blue and teal taps, white outlines for taps, links, holds and Traceable");
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
-            if (boundary.Bar.Scale.X / restingWidth is not (> 1.2f and < 1.35f))
+            if (boundary.Bar.Scale.X / restingWidth is not (> .83f and < .94f))
                 throw new Exception("The long hold should narrow smoothly during the hold");
         }, 1900);
         Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 2450);
@@ -1169,7 +1222,8 @@ partial class Smoke : osu.Framework.Game
             if (!boundary.IsHit || boundary.Progress != 1 || boundary.Bar.FilledHeight != 0)
                 throw new Exception("Yellow hold should complete the circle");
             field.CheckJudgement(boundary, HitResult.Perfect);
-            if (boundary.Bar.Scale.X != restingWidth) throw new Exception("Long hold should return to its original width");
+            if (Math.Abs(boundary.Bar.Scale.X * boundary.Bar.Width / restingWidth - 2) > .01f)
+                throw new Exception("Long hold should end as a thin line without rebounding");
             keyboard.ReleaseKey(Key.P);
             Console.WriteLine("PASS normal and HR timing, short column, yellow ring at 0%, 50% and 100%");
             Exit();
