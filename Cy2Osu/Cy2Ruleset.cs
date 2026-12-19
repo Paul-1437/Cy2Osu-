@@ -3,6 +3,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Game.Beatmaps;
+using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Skills;
@@ -31,11 +32,6 @@ public class Cy2Ruleset : Ruleset
         yield return new(InputKey.J, Button.Three);
         yield return new(InputKey.K, Button.Four);
         yield return new(InputKey.Space, Button.ChangeMode);
-
-        // Separate actions let any two keys form a chord or hold independently.
-        foreach (var action in Enum.GetValues<Button>())
-            if (action > Button.ChangeMode)
-                yield return new((InputKey)action, action);
     }
 
     private class Difficulty(IRulesetInfo info, IWorkingBeatmap map) : DifficultyCalculator(info, map)
@@ -49,39 +45,47 @@ public class Cy2Ruleset : Ruleset
 public enum Button
 {
     // Keep the original action IDs for saved bindings and autoplay.
-    One = 0, Two = 1, Three = 2, Four = 3, ChangeMode = 4,
-
-    // Remaining action IDs match the physical key. Leave system shortcuts,
-    // modifiers, Tab, Escape and the function row to the client.
-    A = InputKey.A, B = InputKey.B, C = InputKey.C, E = InputKey.E,
-    G = InputKey.G, H = InputKey.H, I = InputKey.I, L = InputKey.L,
-    M = InputKey.M, N = InputKey.N, O = InputKey.O, P = InputKey.P,
-    Q = InputKey.Q, R = InputKey.R, S = InputKey.S, T = InputKey.T,
-    U = InputKey.U, V = InputKey.V, W = InputKey.W, X = InputKey.X,
-    Y = InputKey.Y, Z = InputKey.Z,
-    Number0 = InputKey.Number0, Number1 = InputKey.Number1, Number2 = InputKey.Number2,
-    Number3 = InputKey.Number3, Number4 = InputKey.Number4, Number5 = InputKey.Number5,
-    Number6 = InputKey.Number6, Number7 = InputKey.Number7, Number8 = InputKey.Number8,
-    Number9 = InputKey.Number9,
-    Tilde = InputKey.Tilde, Minus = InputKey.Minus, Plus = InputKey.Plus,
-    BracketLeft = InputKey.BracketLeft, BracketRight = InputKey.BracketRight,
-    Semicolon = InputKey.Semicolon, Quote = InputKey.Quote, Comma = InputKey.Comma,
-    Period = InputKey.Period, Slash = InputKey.Slash, BackSlash = InputKey.BackSlash,
-    NonUSBackSlash = InputKey.NonUSBackSlash,
-    Up = InputKey.Up, Down = InputKey.Down, Left = InputKey.Left, Right = InputKey.Right,
-    Enter = InputKey.Enter, BackSpace = InputKey.BackSpace, Insert = InputKey.Insert,
-    Delete = InputKey.Delete, PageUp = InputKey.PageUp, PageDown = InputKey.PageDown,
-    Home = InputKey.Home, End = InputKey.End,
-    Keypad0 = InputKey.Keypad0, Keypad1 = InputKey.Keypad1, Keypad2 = InputKey.Keypad2,
-    Keypad3 = InputKey.Keypad3, Keypad4 = InputKey.Keypad4, Keypad5 = InputKey.Keypad5,
-    Keypad6 = InputKey.Keypad6, Keypad7 = InputKey.Keypad7, Keypad8 = InputKey.Keypad8,
-    Keypad9 = InputKey.Keypad9, KeypadDivide = InputKey.KeypadDivide,
-    KeypadMultiply = InputKey.KeypadMultiply, KeypadSubtract = InputKey.KeypadSubtract,
-    KeypadAdd = InputKey.KeypadAdd, KeypadDecimal = InputKey.KeypadDecimal,
-    KeypadEnter = InputKey.KeypadEnter
+    One = 0, Two = 1, Three = 2, Four = 3, ChangeMode = 4
 }
 
-public partial class Controls(RulesetInfo info) : RulesetInputManager<Button>(info, 0, SimultaneousBindingMode.Unique);
+// The additional keys are runtime inputs, not configurable shortcut rows.
+// Keep their action IDs distinct for simultaneous presses and independent holds.
+public partial class Controls(RulesetInfo info) : RulesetInputManager<Button>(info, 0, SimultaneousBindingMode.Unique)
+{
+    protected override KeyBindingContainer<Button> CreateKeyBindingContainer(RulesetInfo ruleset, int variant, SimultaneousBindingMode mode)
+        => new GameplayBindings(ruleset, variant, mode);
+
+    public partial class GameplayBindings(RulesetInfo info, int variant, SimultaneousBindingMode mode)
+        : RulesetKeyBindingContainer(info, variant, mode)
+    {
+        protected override void ReloadMappings(IQueryable<RealmKeyBinding> mappings)
+        {
+            // Ignore legacy A-to-A rows that can still exist in older profiles.
+            base.ReloadMappings(mappings.Where(b => b.ActionInt <= (int)Button.ChangeMode));
+            KeyBindings = WithHitKeys(KeyBindings).ToList();
+        }
+    }
+
+    public static IEnumerable<IKeyBinding> WithHitKeys(IEnumerable<IKeyBinding> configured)
+    {
+        var used = new HashSet<InputKey>();
+        foreach (var binding in configured)
+        {
+            if (binding.KeyCombination.Keys.Length == 1)
+                used.Add(binding.KeyCombination.Keys[0]);
+            yield return binding;
+        }
+
+        foreach (var key in Enum.GetValues<InputKey>())
+        {
+            if (key is not (>= InputKey.Keypad0 and <= InputKey.NonUSBackSlash
+                or >= InputKey.Up and <= InputKey.Enter or >= InputKey.BackSpace and <= InputKey.End))
+                continue;
+            if (key is InputKey.D or InputKey.F or InputKey.J or InputKey.K || !used.Add(key)) continue;
+            yield return new KeyBinding(key, (Button)key);
+        }
+    }
+}
 
 public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> mods)
     : DrawableRuleset<Pulse>(ruleset, map, mods)

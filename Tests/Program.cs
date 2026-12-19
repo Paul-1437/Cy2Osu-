@@ -2,6 +2,8 @@ using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.Cy2Osu;
+using osu.Game.Rulesets.Scoring;
+using osu.Game.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
 using osu.Game.Beatmaps.ControlPoints;
@@ -39,7 +41,14 @@ using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
-var bindings = rules.GetDefaultKeyBindings().ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
+Check(rules.GetDefaultKeyBindings().Count() == 5, "Only four main keys and mode switch in settings");
+using (var probe = new MappingProbe(rules.RulesetInfo))
+{
+    var saved = rules.GetDefaultKeyBindings().Append(new KeyBinding(InputKey.A, (Button)InputKey.A))
+        .Select(b => new RealmKeyBinding(b.Action, b.KeyCombination, "cy2osu", 0));
+    Check(probe.LoadProfile(saved).Count() == 77, "Existing profiles must not double-trigger");
+}
+var bindings = Controls.WithHitKeys(rules.GetDefaultKeyBindings()).ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
 Check(bindings.Values.Distinct().Count() == bindings.Count, "Keys must be independent");
 foreach (var key in Enum.GetValues<InputKey>().Distinct().Where(k => k is >= InputKey.Keypad0 and <= InputKey.NonUSBackSlash))
     Check(bindings.ContainsKey(key), $"Missing hit key {key}");
@@ -73,7 +82,9 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     holds += notes.Count(n => n.Duration > 0);
     chains += notes.Count(n => n.Chain);
     dropped += raw.HitObjects.Count - notes.Count;
-    using var stage = rules.CreateDrawableRulesetWith(map, []);
+    using var stage = new Stage(rules, map, []);
+    Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == 85 &&
+          stage.FirstAvailableHitWindows.WindowFor(HitResult.Miss) == 85, "HUD timing range");
     Check(stage.Playfield is Field, "Playfield creation");
 }
 Console.WriteLine($"PASS {files} files, {total} notes, {holds} holds, {chains} links, {dropped} removed");
@@ -81,9 +92,20 @@ using var host = new osu.Framework.Platform.HeadlessGameHost("Cy2Tests");
 using var game = new Smoke();
 host.Run(game);
 
+partial class MappingProbe(osu.Game.Rulesets.RulesetInfo info)
+    : Controls.GameplayBindings(info, 0, SimultaneousBindingMode.Unique)
+{
+    public IEnumerable<IKeyBinding> LoadProfile(IEnumerable<RealmKeyBinding> saved)
+    {
+        ReloadMappings(saved.AsQueryable());
+        return KeyBindings;
+    }
+}
+
 partial class TestField() : Field(new Sweep(new()))
 {
     public Box Line => InternalChildren.OfType<Box>().Single();
+    public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single().Text.ToString();
 }
 
 partial class TestTarget(Pulse pulse) : Target(pulse)
@@ -94,7 +116,7 @@ partial class TestTarget(Pulse pulse) : Target(pulse)
 
 partial class TestBindings() : KeyBindingContainer<Button>(SimultaneousBindingMode.Unique)
 {
-    public override IEnumerable<IKeyBinding> DefaultKeyBindings => new Cy2Ruleset().GetDefaultKeyBindings();
+    public override IEnumerable<IKeyBinding> DefaultKeyBindings => Controls.WithHitKeys(new Cy2Ruleset().GetDefaultKeyBindings());
 }
 
 partial class Smoke : osu.Framework.Game
@@ -150,6 +172,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
+            if (!field.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
+                throw new Exception($"Early timing: {field.Feedback}, offset {gold.Result.TimeOffset}");
         }, 240);
         Scheduler.AddDelayed(() =>
         {
@@ -157,6 +181,7 @@ partial class Smoke : osu.Framework.Game
             if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 78)
                 throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
+            if (field.Feedback != "On time") throw new Exception($"Centre timing: {field.Feedback}");
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
             keyboard.PressKey(Key.Number2);
@@ -183,10 +208,13 @@ partial class Smoke : osu.Framework.Game
             checkFixed();
             if ((tap.Position - field.Mouse).Length <= 42) throw new Exception("Expected distant cursor");
             keyboard.Key(Key.X);
-        }, 1250);
+        }, 1290);
         Scheduler.AddDelayed(() =>
         {
             if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
+            if (!field.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
+                throw new Exception($"Late timing: {field.Feedback}, offset {tap.Result.TimeOffset}");
+            Console.WriteLine("PASS early, on time, late and native judgement offsets");
             Console.WriteLine("PASS distant cursor tap in Aim");
             Console.WriteLine("PASS gold tap, note growth, full-width line, mixed keyboard chord, release, hold, mode transitions");
         }, 1350);

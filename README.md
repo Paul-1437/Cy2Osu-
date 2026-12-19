@@ -10,6 +10,10 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
+Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
+
+The top-centre readout shows **Early** in blue or **Late** in orange with the timing difference in milliseconds. Presses within 15 ms of the beat show **On time**. For holds the readout measures the initial press. Automatic catches do not trigger it. Lazer’s hit-error meter uses the same ±85 ms hit window when included in your HUD. It records final judgements, including the end of a hold.
+
 Press two different keys for two simultaneous notes. For a purple hold, press at the round head and keep holding until the mint fill reaches the white end mark. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
 ## Play on macOS

@@ -4,6 +4,7 @@ using osu.Game.Rulesets.Mania.Objects;
 using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Judgements;
+using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
@@ -67,6 +68,16 @@ public class Pulse : HitObject, IHasDuration
     public double EndTime { get; set; }
     public double Duration { get => EndTime - StartTime; set => EndTime = StartTime + value; }
     public override Judgement CreateJudgement() => new Judgement();
+    protected override HitWindows CreateHitWindows() => new PulseWindows();
+}
+
+// Lazer's HUD discovers the meter range from the playable hit objects.
+public sealed class PulseWindows : HitWindows
+{
+    public const double Radius = 85;
+    public override bool IsHitResultAllowed(HitResult result) => result is HitResult.Miss or HitResult.Perfect;
+    public override void SetDifficulty(double difficulty) { }
+    public override double WindowFor(HitResult result) => IsHitResultAllowed(result) ? Radius : 0;
 }
 
 public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter<Pulse>(source, ruleset)

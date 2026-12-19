@@ -5,6 +5,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.UI;
 using osuTK;
@@ -18,6 +19,11 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.Aquamarine };
     private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
     private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
+    private readonly OsuSpriteText timing = new()
+    {
+        Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Alpha = 0,
+        Font = FontUsage.Default.With(size: 24), Shadow = true
+    };
     private readonly HashSet<Button> down = [];
     private int mode;
     public float Aim { get; private set; }
@@ -31,7 +37,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     [BackgroundDependencyLoader]
     private void load()
     {
-        AddRangeInternal([line, HitObjectContainer, pointer, label]);
+        AddRangeInternal([line, HitObjectContainer, pointer, label, timing]);
         updateLabel();
     }
 
@@ -59,9 +65,30 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
             updateLabel();
             return true;
         }
-        active.Where(t => t.Accepts(Time.Current)).OrderBy(t => t.HitObject.StartTime)
-              .ThenBy(t => t.HitObject.Lane).FirstOrDefault()?.Press(e.Action);
+        var target = active.Where(t => t.Accepts(Time.Current)).OrderBy(t => t.HitObject.StartTime)
+                           .ThenBy(t => t.HitObject.Lane).FirstOrDefault();
+        if (target != null)
+        {
+            // Show the press immediately, even when the hold is judged at its tail.
+            showTiming(Time.Current - target.HitObject.StartTime);
+            target.Press(e.Action);
+        }
         return true;
+    }
+
+    private void showTiming(double offset)
+    {
+        var ms = (int)Math.Round(offset);
+        var (text, colour) = ms switch
+        {
+            < -15 => ($"Early  {-ms} ms", Color4.LightSkyBlue),
+            > 15 => ($"Late  {ms} ms", Color4.Orange),
+            _ => ("On time", Color4.Aquamarine)
+        };
+        timing.ClearTransforms();
+        timing.Text = text;
+        timing.Colour = colour;
+        timing.FadeIn().Delay(380).FadeOut(240);
     }
 
     public void OnReleased(KeyBindingReleaseEvent<Button> e)
@@ -108,7 +135,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     private bool chain => HitObject.Chain && Field.CatchChains;
     public bool Accepts(double now)
     {
-        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > 85) return false;
+        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > PulseWindows.Radius) return false;
         if (Field.Aim < .5f || (HitObject.Duration == 0 && !HitObject.Chain)) return true;
 
         var mouse = Field.Mouse;
@@ -140,9 +167,9 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         {
             if (now >= HitObject.EndTime) ApplyMaxResult();
         }
-        else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + 85
+        else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + PulseWindows.Radius
                  && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
-        else if (now > HitObject.StartTime + 85) ApplyMinResult();
+        else if (now > HitObject.StartTime + PulseWindows.Radius) ApplyMinResult();
     }
 
     protected override void Update()
