@@ -51,7 +51,7 @@ public class Performance(IBeatmap map) : AutoGenerator<ActionFrame>(map)
                 if (n.Chain) continue;
                 // Sustained keys may outlive several new chords.
                 var key = Button.One;
-                while (key == Button.ChangeMode || down.Contains(key)) key++;
+                while (key is >= Button.ChangeMode and <= Button.MoveRightAlt || down.Contains(key)) key++;
                 down.Add(key);
                 double end = n.Duration > 0 ? n.EndTime : n.StartTime + .5;
                 if (!releases.TryGetValue(end, out var keys)) releases[end] = keys = [];

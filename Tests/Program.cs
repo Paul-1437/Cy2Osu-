@@ -109,7 +109,8 @@ ChartConverter.LimitChords(sequence);
 Check(sequence.Count == 6 && sequence.Count(n => n.StartTime == 500) == 4 && sequence.Last().StartTime == 501,
     "Only the five-plus chord should be trimmed");
 var chordReplay = new Performance(new Beatmap<Pulse> { HitObjects = sequence }).Generate();
-Check(chordReplay.Frames.Cast<ActionFrame>().Any(f => f.Keys.Count == 5 && !f.Keys.Contains(Button.ChangeMode)),
+Check(chordReplay.Frames.Cast<ActionFrame>().Any(f => f.Keys.Count == 5 &&
+    f.Keys.All(key => key is < Button.ChangeMode or > Button.MoveRightAlt)),
     "An existing hold must not block a four-note chord");
 Console.WriteLine("PASS fade, boundary bars, chord cap and simultaneous hold autoplay");
 
@@ -419,12 +420,18 @@ Check(preciseNotes.HitObjects.All(n => n.Appearance == normal && n.HitWindows.Wi
     testCalculator.Calculate([custom]).StarRating > baseStars, "OD 11 tightens accuracy without changing approach");
 Console.WriteLine("PASS native HP drain and star ratings for empty, slow, fast and chord patterns");
 var stars = new List<double>();
-Check(rules.GetDefaultKeyBindings().Count() == 5, "Only four main keys and mode switch in settings");
+Check(rules.GetDefaultKeyBindings().Count() == 9, "Four main keys, mode switch and four steering keys in settings");
 using (var probe = new MappingProbe(rules.RulesetInfo))
 {
-    var saved = rules.GetDefaultKeyBindings().Append(new KeyBinding(InputKey.A, (Button)InputKey.A))
+    var saved = rules.GetDefaultKeyBindings().Take(5).Append(new KeyBinding(InputKey.A, (Button)InputKey.A))
         .Select(b => new RealmKeyBinding(b.Action, b.KeyCombination, "cy2osu", 0));
-    Check(probe.LoadProfile(saved).Count() == 77, "Existing profiles must not double-trigger");
+    var migrated = probe.LoadProfile(saved).ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
+    Check(migrated.Count == 77 && migrated[InputKey.Z] == Button.MoveLeft && migrated[InputKey.Right] == Button.MoveRightAlt,
+        "Existing profiles should have steering without double triggers");
+    var rebound = probe.LoadProfile(saved.Append(new RealmKeyBinding(Button.MoveLeft, new KeyCombination(InputKey.A), "cy2osu", 0)))
+        .ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
+    Check(rebound[InputKey.A] == Button.MoveLeft && rebound[InputKey.Z] == (Button)InputKey.Z,
+        "Remapping movement should free the old key for taps");
 }
 var bindings = Controls.WithHitKeys(rules.GetDefaultKeyBindings()).ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
 Check(bindings.Values.Distinct().Count() == bindings.Count, "Keys must be independent");
@@ -432,7 +439,7 @@ foreach (var key in Enum.GetValues<InputKey>().Distinct().Where(k => k is >= Inp
     Check(bindings.ContainsKey(key), $"Missing hit key {key}");
 Check(bindings[InputKey.Space] == Button.ChangeMode && !bindings.ContainsKey(InputKey.Escape)
     && !bindings.ContainsKey(InputKey.Tab), "Reserved controls");
-Console.WriteLine($"PASS {bindings.Count - 1} independent hit keys");
+Console.WriteLine($"PASS {bindings.Count - 5} Scan hit keys and four rebindable steering keys");
 using (var stage = new Stage(rules, new Beatmap<Pulse>(), []))
 using (var frame = stage.CreatePlayfieldAdjustmentContainer())
     Check(frame.Width == 1 && frame.RelativeSizeAxes.HasFlag(Axes.X), "Full-width playfield");
@@ -562,6 +569,7 @@ partial class MappingProbe(osu.Game.Rulesets.RulesetInfo info)
 partial class TestField() : Field(new Sweep(new()))
 {
     public Box Line => InternalChildren.OfType<Box>().Single();
+    public Circle Plate => InternalChildren.OfType<Circle>().Single(c => c.Width > c.Height);
     public SweepBoundary[] Limits => InternalChildren.OfType<SweepBoundary>().ToArray();
     public void CheckJudgement(TestTarget target, HitResult expected)
     {
@@ -679,12 +687,76 @@ partial class Smoke : osu.Framework.Game
         schedule(.8f, 2400, -20, .96, HitResult.Good);
     }
 
+    private void checkPlate()
+    {
+        var input = new ManualInputManager();
+        var scan = new TestField();
+        Add(input);
+        input.Add(new TestBindings { Child = scan });
+        TestTarget note(float lane, int delay, bool chain)
+        {
+            double time = Time.Current + delay;
+            var pulse = new Pulse { StartTime = time, EndTime = time, Lane = lane, Height = scan.Path.At(time), Chain = chain };
+            pulse.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { OverallDifficulty = 5 });
+            var target = new TestTarget(pulse);
+            scan.Add(target);
+            return target;
+        }
+        var tap = note(.4f, 170, false);
+        var leftLink = note(.29f, 250, true);
+        var outside = note(.5f, 270, true);
+        var mouseLink = note(.85f, 780, true);
+        void mouse(float lane) => input.MoveMouseTo(scan.ToScreenSpace(new osuTK.Vector2(scan.DrawWidth * lane, 100)));
+        void checkLane(float expected)
+        {
+            var plate = scan.Plate;
+            if (plate.Alpha != 1 || plate.Y != scan.Line.Y || plate.Width < 8 * plate.Height ||
+                Math.Abs(plate.X / scan.DrawWidth - expected) > .02f)
+                throw new Exception($"Expected Scan plate at {expected}, got {plate.Position} size {plate.Size} in {scan.DrawSize}");
+        }
+        Scheduler.AddDelayed(() => mouse(.5f), 30);
+        Scheduler.AddDelayed(() => { checkLane(.5f); input.PressKey(Key.Z); }, 80);
+        Scheduler.AddDelayed(() => input.PressKey(Key.Left), 120);
+        Scheduler.AddDelayed(() => input.ReleaseKey(Key.Z), 160);
+        Scheduler.AddDelayed(() => { checkLane(.29f); input.PressKey(Key.X); }, 220);
+        Scheduler.AddDelayed(() =>
+        {
+            checkLane(.29f);
+            if (!leftLink.IsHit || tap.IsHit) throw new Exception("Steering should catch a link and leave the tap alone");
+            input.ReleaseKey(Key.Left);
+            input.ReleaseKey(Key.X);
+        }, 300);
+        Scheduler.AddDelayed(() =>
+        {
+            checkLane(.29f);
+            if (!outside.Judged || outside.IsHit) throw new Exception("The stationary mouse should not catch links outside the strip");
+            input.PressKey(Key.Right);
+        }, 440);
+        Scheduler.AddDelayed(() => { checkLane(.5f); input.ReleaseKey(Key.Right); input.PressKey(Key.X); }, 580);
+        Scheduler.AddDelayed(() => { checkLane(.65f); input.ReleaseKey(Key.X); }, 680);
+        Scheduler.AddDelayed(() => { checkLane(.65f); mouse(.85f); }, 720);
+        Scheduler.AddDelayed(() =>
+        {
+            checkLane(.85f);
+            if (!mouseLink.IsHit || !tap.Judged || tap.IsHit) throw new Exception("Mouse takeover or tap isolation failed");
+            input.PressKey(Key.Right);
+        }, 810);
+        Scheduler.AddDelayed(() =>
+        {
+            input.ReleaseKey(Key.Right);
+            if (Math.Abs(scan.Plate.X + scan.Plate.Width / 2 - scan.DrawWidth) > .01f)
+                throw new Exception("Plate should stop at the right edge");
+            Console.WriteLine("PASS Scan strip, keyboard and mouse catches, simultaneous keys, release, tap isolation and edge clamp");
+        }, 1050);
+    }
+
     protected override void LoadComplete()
     {
         base.LoadComplete();
         Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
         Fonts.AddStore(new osu.Game.Graphics.OsuIcon.OsuIconStore(Textures));
         checkResultIcon();
+        checkPlate();
         var standardIcon = new OsuRuleset().CreateIcon();
         Add(new osu.Game.Graphics.Containers.ConstrainedIconContainer
         {
@@ -838,12 +910,12 @@ partial class Smoke : osu.Framework.Game
             if (line.DrawWidth != field.DrawWidth || line.DrawHeight != 3)
                 throw new Exception("Judgement line should span the field");
         }, 100);
-        Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 135);
+        Scheduler.AddDelayed(() => keyboard.Key(Key.S), 135);
         Scheduler.AddDelayed(() =>
         {
             if (a.Ring.Width >= scanRing || a.Ring.Width <= a.Diameter)
                 throw new Exception("Scan outline should close on the growing note");
-            if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
+            if (!gold.IsHit) throw new Exception("S should tap a gold link without mouse movement");
             field.CheckJudgement(gold, gold.Result.Type);
             if (!gold.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
                 throw new Exception($"Early timing: {gold.Feedback}, offset {gold.Result.TimeOffset}");
@@ -858,8 +930,8 @@ partial class Smoke : osu.Framework.Game
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
             keyboard.PressKey(Key.Number2);
-            keyboard.PressKey(Key.Right);
-            keyboard.ReleaseKey(Key.Right);
+            keyboard.PressKey(Key.L);
+            keyboard.ReleaseKey(Key.L);
             keyboard.PressKey(Key.G);
         }, 350);
         Scheduler.AddDelayed(() =>
@@ -874,6 +946,7 @@ partial class Smoke : osu.Framework.Game
         }, 410);
         Scheduler.AddDelayed(() =>
         {
+            if (field.Plate.Alpha != 0) throw new Exception("Plate should hide outside Scan");
             if (tap.Approach != 850 || tap.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
                 throw new Exception("Incorrect normal fade or HR approach");
             keyboard.PressKey(Key.P);

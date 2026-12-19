@@ -6,11 +6,13 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 | View | How to play |
 | --- | --- |
-| Scan | Tap when the moving line reaches a note. Tap gold links like any other note or catch them by moving the mouse horizontally. |
+| Scan | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
 | Guided | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
 | Aim | Tap standard notes anywhere. Point at holds and chain links when pressing. A number shows how many keys to press. |
 
-**Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
+**Steer the yellow strip in Scan** with the mouse or hold **Z / ←** to move left and **X / →** to move right. Line up the centre of a gold link anywhere along the strip as the line reaches it. Releasing the keys leaves the strip in place until you move the mouse horizontally.
+
+**Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Guided and Aim. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
 **Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal keep their gold centres.
 
@@ -93,7 +95,7 @@ Changing playback speed or adding extra lives beyond the default updates the mul
 
 ## Controls and scoring
 
-Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
+In Cy2Osu! settings you can rebind the four primary inputs, the mode switch and both keys for each direction. Other letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad work automatically as hit keys.
 
 Each note uses lazer's judgement effects, with osu!standard's Argon animations by default. Hover over **Accuracy** in song select to see the timing windows for the current map and mods. Cy2Osu! uses osu!standard's Great, Ok and Meh windows for **Perfect**, **Good** and **Meh** respectively. Higher Accuracy (OD) gives you less time. These limits apply equally to early and late presses at normal speed.
 
@@ -117,7 +119,7 @@ Automatic catches award Perfect without a key timing label. Lazer’s hit-error 
 
 For a short hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a long hold, press when the line reaches the gold head. The striped bar widens on contact and narrows as you hold. Release when the ring closes and the bar returns to its starting width.
 
-Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
+Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 
 ## Install Cy2Osu!
 

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using osu.Framework.Graphics;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
@@ -65,6 +66,15 @@ public class Cy2Ruleset : Ruleset
         yield return new(InputKey.J, Button.Three);
         yield return new(InputKey.K, Button.Four);
         yield return new(InputKey.Space, Button.ChangeMode);
+        foreach (var binding in MovementBindings()) yield return binding;
+    }
+
+    internal static IEnumerable<KeyBinding> MovementBindings()
+    {
+        yield return new(InputKey.Z, Button.MoveLeft);
+        yield return new(InputKey.X, Button.MoveRight);
+        yield return new(InputKey.Left, Button.MoveLeftAlt);
+        yield return new(InputKey.Right, Button.MoveRightAlt);
     }
 }
 
@@ -76,7 +86,12 @@ public sealed class Cy2ModDoubleTime : ModDoubleTime;
 public enum Button
 {
     // Keep the original action IDs for saved bindings and autoplay.
-    One = 0, Two = 1, Three = 2, Four = 3, ChangeMode = 4
+    One = 0, Two = 1, Three = 2, Four = 3, ChangeMode = 4,
+    // Separate actions keep both keys usable for chords outside Scan.
+    [Description("Move left")] MoveLeft = 5,
+    [Description("Move right")] MoveRight = 6,
+    [Description("Move left (alternate)")] MoveLeftAlt = 7,
+    [Description("Move right (alternate)")] MoveRightAlt = 8
 }
 
 // The additional keys are runtime inputs, not configurable shortcut rows.
@@ -92,8 +107,13 @@ public partial class Controls(RulesetInfo info) : RulesetInputManager<Button>(in
         protected override void ReloadMappings(IQueryable<RealmKeyBinding> mappings)
         {
             // Ignore legacy A-to-A rows that can still exist in older profiles.
-            base.ReloadMappings(mappings.Where(b => b.ActionInt <= (int)Button.ChangeMode));
-            KeyBindings = WithHitKeys(KeyBindings).ToList();
+            base.ReloadMappings(mappings.Where(b => b.ActionInt >= 0 && b.ActionInt <= (int)Button.MoveRightAlt));
+            var configured = KeyBindings.ToList();
+            // Older profiles predate steering. Preserve existing assignments on those keys.
+            foreach (var binding in Cy2Ruleset.MovementBindings())
+                if (!configured.Any(b => (Button)b.Action == (Button)binding.Action || b.KeyCombination.Equals(binding.KeyCombination)))
+                    configured.Add(binding);
+            KeyBindings = WithHitKeys(configured).ToList();
         }
     }
 
@@ -131,7 +151,8 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
     public override PlayfieldAdjustmentContainer CreatePlayfieldAdjustmentContainer() => new Frame();
     protected override osu.Game.Input.Handlers.ReplayInputHandler CreateReplayInputHandler(osu.Game.Replays.Replay replay)
         => new AutoInput(replay, x => new Vector2(x * Playfield.DrawWidth, Playfield.DrawHeight * .5f));
-    protected override Playfield CreatePlayfield() => new Field(new Sweep(Beatmap.ControlPointInfo));
+    protected override Playfield CreatePlayfield() => new Field(new Sweep(Beatmap.ControlPointInfo),
+        Beatmap.HitObjects.FirstOrDefault()?.Diameter ?? NoteAppearance.Normal.Diameter);
     private readonly bool traceable = mods?.Any(m => m is ModTraceable) == true;
 
     public override DrawableHitObject<Pulse> CreateDrawableRepresentation(Pulse h) =>

@@ -18,9 +18,13 @@ using osuTK.Graphics;
 namespace osu.Game.Rulesets.Cy2Osu;
 
 [Cached]
-public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
+public partial class Field(Sweep sweep, float? catcherWidth = null) : Playfield, IKeyBindingHandler<Button>
 {
     private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.White };
+    private readonly Circle plate = new() { Origin = Anchor.Centre, Colour = Color4.Gold };
+    private float plateLane = .5f;
+    private float? lastMouseX;
+    private const float fieldWidthsPerSecond = 1.5f;
     private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
     private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
     private readonly SweepBoundary top = new(true), bottom = new(false);
@@ -32,6 +36,8 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     public float Scan => Path.At(Time.Current);
     public Vector2 Mouse => ToLocalSpace(GetContainingInputManager().CurrentState.Mouse.Position);
     public bool CatchChains => mode == 0;
+    internal float ViewportFit => Math.Min(1, Math.Min(DrawWidth / NoteLayout.Width, DrawHeight / NoteLayout.Height));
+    internal bool Covers(float x) => Math.Abs(plate.X - x) <= plate.Width / 2;
     private IEnumerable<Target> active => HitObjectContainer.AliveObjects.OfType<Target>();
     internal bool IsHolding => active.Any(t => t.IsHolding);
 
@@ -44,7 +50,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         var pool = new JudgementPooler<Cy2Judgement>(
             [HitResult.Perfect, HitResult.Good, HitResult.Meh, HitResult.Miss],
             j => text.Add(j.ProxiedAboveHitObjectsContent));
-        AddRangeInternal([top, bottom, line, effects, HitObjectContainer, text, pointer, label, pool]);
+        AddRangeInternal([top, bottom, line, effects, HitObjectContainer, text, plate, pointer, label, pool]);
         NewResult += (target, result) =>
         {
             if (!DisplayJudgements.Value || !target.DisplayResult || target is not Target note) return;
@@ -76,10 +82,31 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         Guide = Math.Clamp(mode == 1 ? Guide + step : Guide - step, 0, 1);
         top.Alpha = bottom.Alpha = 1 - Aim;
         var start = new Vector2(DrawWidth * .5f, DrawHeight * Scan);
-        line.Position = Vector2.Lerp(start, Mouse, Aim);
+        var screenMouse = GetContainingInputManager().CurrentState.Mouse.Position;
+        var mouse = ToLocalSpace(screenMouse);
+        line.Position = Vector2.Lerp(start, mouse, Aim);
         line.Size = new Vector2(DrawWidth * (1 - Aim), 3);
-        pointer.Position = Vector2.Lerp(new Vector2(Mouse.X, start.Y), Mouse, Aim);
-        pointer.Alpha = CatchChains ? 1 : Aim;
+        pointer.Position = Vector2.Lerp(new Vector2(mouse.X, start.Y), mouse, Aim);
+        pointer.Alpha = CatchChains ? 0 : Aim;
+        plate.Alpha = CatchChains ? 1 : 0;
+        if (CatchChains && DrawWidth > 0) updatePlate(mouse.X, screenMouse.X);
+    }
+
+    private void updatePlate(float mouseX, float screenX)
+    {
+        bool left = down.Contains(Button.MoveLeft) || down.Contains(Button.MoveLeftAlt);
+        bool right = down.Contains(Button.MoveRight) || down.Contains(Button.MoveRightAlt);
+        // Only new horizontal mouse input takes over when the steering keys are released.
+        if (lastMouseX == null || (!left && !right && screenX != lastMouseX))
+            plateLane = mouseX / DrawWidth;
+        lastMouseX = screenX;
+        if (left != right)
+            plateLane += (right ? 1 : -1) * fieldWidthsPerSecond * (float)Math.Max(0, Time.Elapsed / 1000);
+
+        plate.Size = new Vector2(catcherWidth ?? NoteAppearance.Normal.Diameter, 10) * ViewportFit;
+        float margin = plate.Width / (2 * DrawWidth);
+        plateLane = Math.Clamp(plateLane, margin, 1 - margin);
+        plate.Position = new Vector2(plateLane * DrawWidth, line.Y);
     }
 
     public bool OnPressed(KeyBindingPressEvent<Button> e)
@@ -88,9 +115,13 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         if (e.Action == Button.ChangeMode)
         {
             mode = (mode + 1) % 3;
+            // A hold begun in Aim should not start moving the plate on entering Scan.
+            down.RemoveWhere(key => key is >= Button.MoveLeft and <= Button.MoveRightAlt);
+            lastMouseX = null;
             updateLabel();
             return true;
         }
+        if (CatchChains && e.Action is >= Button.MoveLeft and <= Button.MoveRightAlt) return true;
         var target = active.Where(t => t.Accepts(Time.Current)).OrderBy(t => t.HitObject.StartTime)
                            .ThenBy(t => t.HitObject.Lane).FirstOrDefault();
         target?.Press(e.Action);
@@ -110,7 +141,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     private static readonly Colour4 upward = Colour4.FromHex("366F9D");
     private static readonly Colour4 downward = Colour4.FromHex("43877E");
     private Colour4 directionColour;
-    private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
+    private float viewportFit => Field.ViewportFit;
     internal float DisplayDiameter => HitObject.Diameter * viewportFit;
     private float hitRadius => DisplayDiameter / 2;
     [Resolved] private Field Field { get; set; }
@@ -243,7 +274,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             }
         }
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + HitObject.HitRadiusMs
-                 && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
+                 && Field.Covers(Position.X)) ApplyMaxResult();
         else if (now > HitObject.StartTime + HitObject.HitRadiusMs) ApplyMinResult();
     }
 
