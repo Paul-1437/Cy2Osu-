@@ -5,8 +5,6 @@ using osu.Framework.Input.Bindings;
 using osu.Game.Beatmaps;
 using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Difficulty;
-using osu.Game.Rulesets.Difficulty.Preprocessing;
-using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.Scoring;
@@ -22,13 +20,14 @@ public class Cy2Ruleset : Ruleset
     public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
     public override Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.WaveSquare };
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap map) => new ChartConverter(map, this);
-    public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Difficulty(RulesetInfo, map);
+    public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Cy2DifficultyCalculator(RulesetInfo, map);
     public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context)
         => new Cy2ScoreMultiplierCalculator(context);
     public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap map, IReadOnlyList<Mod> mods = null)
         => new Stage(this, map, mods);
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
     {
+        ModType.Conversion => [new Cy2ModDifficultyAdjust()],
         ModType.Automation => [new Cy2ModAutoplay()],
         ModType.DifficultyReduction => [new Cy2ModNoFail(), new Cy2ModHalfTime()],
         ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime()],
@@ -41,13 +40,6 @@ public class Cy2Ruleset : Ruleset
         yield return new(InputKey.J, Button.Three);
         yield return new(InputKey.K, Button.Four);
         yield return new(InputKey.Space, Button.ChangeMode);
-    }
-
-    private class Difficulty(IRulesetInfo info, IWorkingBeatmap map) : DifficultyCalculator(info, map)
-    {
-        protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills) => new(mods, 0);
-        protected override IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods) => [];
-        protected override Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods) => [];
     }
 }
 

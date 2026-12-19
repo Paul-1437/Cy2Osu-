@@ -28,7 +28,7 @@ public static class NoteLayout
         foreach (var note in notes)
         {
             token.ThrowIfCancellationRequested();
-            visible.RemoveAll(s => s.Note.EndTime + PulseWindows.Radius + Feedback < note.StartTime - NoteAppearance.Normal.Approach);
+            visible.RemoveAll(s => s.Note.EndTime + s.Note.HitRadiusMs + Feedback < note.StartTime - note.Appearance.Approach);
             var rail = sweep.HoldRail(note.StartTime, note.EndTime);
             var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
             // Prefer a clear gap. If the screen is saturated, relax spacing

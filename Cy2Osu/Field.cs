@@ -141,7 +141,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     private bool chain => HitObject.Chain && Field.CatchChains;
     public bool Accepts(double now)
     {
-        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > PulseWindows.Radius) return false;
+        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > HitObject.HitRadiusMs) return false;
         if (Field.Aim < .5f || (HitObject.Duration == 0 && !HitObject.Chain)) return true;
 
         var mouse = Field.Mouse;
@@ -191,9 +191,9 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         {
             if (now >= HitObject.EndTime) ApplyResult(pressGrade);
         }
-        else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + PulseWindows.Radius
+        else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + HitObject.HitRadiusMs
                  && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
-        else if (now > HitObject.StartTime + PulseWindows.Radius) ApplyMinResult();
+        else if (now > HitObject.StartTime + HitObject.HitRadiusMs) ApplyMinResult();
     }
 
     protected override void Update()

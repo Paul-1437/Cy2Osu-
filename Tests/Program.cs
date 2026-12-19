@@ -68,12 +68,16 @@ Check(chordReplay.Frames.Cast<ActionFrame>().Any(f => f.Keys.Count == 5 && !f.Ke
 Console.WriteLine("PASS fade, boundary bars, chord cap and simultaneous hold autoplay");
 
 var windows = new PulseWindows();
+var forgivingWindows = new PulseWindows(2);
 foreach (int sign in new[] { -1, 1 })
 {
     Check(windows.ResultFor(sign * 30) == HitResult.Perfect, "Perfect limit");
     Check(windows.ResultFor(sign * 31) == HitResult.Good && windows.ResultFor(sign * 60) == HitResult.Good, "Good window");
     Check(windows.ResultFor(sign * 61) == HitResult.Meh && windows.ResultFor(sign * 85) == HitResult.Meh, "Meh window");
     Check(windows.ResultFor(sign * 86) == HitResult.None, "Outside window");
+    Check(forgivingWindows.ResultFor(sign * 120) == HitResult.Good &&
+          forgivingWindows.ResultFor(sign * 150) == HitResult.Meh &&
+          forgivingWindows.ResultFor(sign * 180) == HitResult.None, "Relaxed accuracy windows");
 }
 
 static void checkSpacing(List<Pulse> notes, Sweep sweep)
@@ -194,6 +198,81 @@ static void checkRate(ModRateAdjust mod, BindableBool pitch, double initial, dou
 checkRate(half, half.AdjustPitch, .75, .5, .99, .83);
 checkRate(twice, twice.AdjustPitch, 1.5, 1.01, 2, 1.28);
 Console.WriteLine("PASS No Fail, HT/DT exclusivity, rates, pitch switching and configuration");
+var da = (Cy2ModDifficultyAdjust)rules.CreateModFromAcronym("DA");
+Check(da.Type == ModType.Conversion, "DA category");
+Check(da.IncompatibleMods.Any(t => t.IsInstanceOfType(new Cy2ModHardRock())), "DA conflicts with HR");
+var original = new BeatmapDifficulty { DrainRate = 5, OverallDifficulty = 5, ApproachRate = 5 };
+var daContext = new ScoreMultiplierContext(original);
+var daScore = rules.CreateScoreMultiplierCalculator(daContext);
+var nativeScore = osuStandard.CreateScoreMultiplierCalculator(daContext);
+foreach (var (hp, od, ar) in new (float?, float?, float?)[]
+         { (null,null,null), (4.5f,null,null), (null,5.5f,null), (null,null,4.5f), (4.5f,5.5f,5.5f), (11,11,-10) })
+{
+    var native = new osu.Game.Rulesets.Osu.Mods.OsuModDifficultyAdjust();
+    da.ExtendedLimits.Value = native.ExtendedLimits.Value = true;
+    da.DrainRate.Value = native.DrainRate.Value = hp;
+    da.OverallDifficulty.Value = native.OverallDifficulty.Value = od;
+    da.ApproachRate.Value = native.ApproachRate.Value = ar;
+    Check(da.DeepClone().Equals(da) && da.ApproachRate.Value == ar, "DA configuration round trip");
+    double reference = nativeScore.CalculateFor([native]);
+    if (od == 5.5f && hp == null && ar == null) Check(reference == .75, "Half-point OD change multiplier");
+    Check(Math.Abs(daScore.CalculateFor([da]) - reference) < 1e-9, $"DA multiplier {hp}/{od}/{ar}");
+    Check(Math.Abs(daScore.CalculateFor([da,noFail,twice]) - nativeScore.CalculateFor(
+        [native,osuStandard.CreateModFromAcronym("NF"),osuStandard.CreateModFromAcronym("DT")])) < 1e-9, "DA stack");
+}
+Console.WriteLine("PASS Difficulty Adjust scoring against osu!standard, including NF + DT");
+da.ResetSettingsToDefaults();
+da.DrainRate.Value = 8;
+da.OverallDifficulty.Value = 10;
+da.ApproachRate.Value = 10;
+var relaxed = new Cy2ModDifficultyAdjust();
+relaxed.DrainRate.Value = 2;
+relaxed.OverallDifficulty.Value = 2;
+relaxed.ApproachRate.Value = 5;
+var hpOnly = new Cy2ModDifficultyAdjust();
+hpOnly.DrainRate.Value = 3;
+FlatWorkingBeatmap streamMap(int interval, int count = 64, int chordSize = 1)
+{
+    var source = new Beatmap();
+    source.BeatmapInfo.Ruleset = osuStandard.RulesetInfo;
+    for (int i = 0; i < count; i++)
+        source.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.HitCircle { StartTime = 1000 + i / chordSize * interval });
+    return new FlatWorkingBeatmap(source);
+}
+var streamTest = streamMap(250);
+double drain(Cy2ModDifficultyAdjust adjust)
+{
+    var playable = streamTest.GetPlayableBeatmap(rules.RulesetInfo, [adjust]);
+    using var processor = (DrainingHealthProcessor)rules.CreateHealthProcessor(1000);
+    processor.ApplyBeatmap(playable);
+    return processor.DrainRate;
+}
+Check(drain(da) > drain(relaxed), "HP 8 should drain faster than HP 2");
+var testCalculator = rules.CreateDifficultyCalculator(streamTest);
+var baseStars = testCalculator.Calculate().StarRating;
+Check(rules.CreateDifficultyCalculator(streamMap(250, 0)).Calculate().StarRating == 0 &&
+    rules.CreateDifficultyCalculator(streamMap(125)).Calculate().StarRating > baseStars &&
+    testCalculator.Calculate([noFail]).StarRating == baseStars, "Empty map, stream density and NF ratings");
+Check(testCalculator.CalculateTimed().Last().Attributes.StarRating == baseStars, "Final timed star rating");
+var chords = rules.CreateDifficultyCalculator(streamMap(250, 128, 2));
+var chordStars = chords.Calculate().StarRating;
+Check(chordStars > baseStars && chords.CalculateTimed().Last().Attributes.StarRating == chordStars,
+    "Simultaneous taps increase strain and agree with timed difficulty");
+Check(testCalculator.Calculate([hpOnly]).StarRating == baseStars, "HP changes only drain");
+var custom = new Cy2ModDifficultyAdjust();
+custom.ExtendedLimits.Value = true;
+custom.ApproachRate.Value = 11;
+var fastNotes = (Beatmap<Pulse>)streamTest.GetPlayableBeatmap(rules.RulesetInfo, [custom]);
+Check(fastNotes.HitObjects.All(n => n.Appearance.Approach == 300 && n.Appearance.FadeIn < 300 &&
+    n.HitRadiusMs == 85) && testCalculator.Calculate([custom]).StarRating > baseStars,
+    "AR 11 shortens warning and fade without changing accuracy");
+custom.ApproachRate.Value = null;
+custom.OverallDifficulty.Value = 11;
+var preciseNotes = (Beatmap<Pulse>)streamTest.GetPlayableBeatmap(rules.RulesetInfo, [custom]);
+Check(preciseNotes.HitObjects.All(n => n.Appearance == normal && n.HitWindows.WindowFor(HitResult.Perfect) < 30) &&
+    testCalculator.Calculate([custom]).StarRating > baseStars, "OD 11 tightens accuracy without changing approach");
+Console.WriteLine("PASS native HP drain and star ratings for empty, slow, fast and chord patterns");
+var stars = new List<double>();
 Check(rules.GetDefaultKeyBindings().Count() == 5, "Only four main keys and mode switch in settings");
 using (var probe = new MappingProbe(rules.RulesetInfo))
 {
@@ -222,6 +301,32 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     var notes = map.HitObjects;
     var hardRock = rules.GetModsFor(ModType.DifficultyIncrease).Single(m => m.Acronym == "HR");
     var hard = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hardRock]);
+    var hpMap = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hpOnly]);
+    Check(hpMap.Difficulty.DrainRate == 3 && hpMap.HitObjects.All(n =>
+        n.Appearance == normal && n.HitRadiusMs == 85), "HP alone must preserve timing and appearance");
+    foreach (var adjust in new[] { da, relaxed })
+    {
+        var adjusted = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [adjust]);
+        var nativeWindows = new osu.Game.Rulesets.Osu.Scoring.OsuHitWindows();
+        nativeWindows.SetDifficulty(adjust.OverallDifficulty.Value.Value);
+        Check(adjusted.Difficulty.DrainRate == adjust.DrainRate.Value &&
+            adjusted.Difficulty.OverallDifficulty == adjust.OverallDifficulty.Value &&
+            adjusted.Difficulty.ApproachRate == adjust.ApproachRate.Value &&
+            adjusted.Difficulty.CircleSize == map.Difficulty.CircleSize, "Applied DA settings");
+        Check(adjusted.HitObjects.Count == notes.Count && adjusted.HitObjects.All(n =>
+            n.Appearance.Approach == (adjust == da ? 450 : 1200) &&
+            n.HitWindows.WindowFor(HitResult.Perfect) == nativeWindows.WindowFor(HitResult.Great) &&
+            n.HitWindows.WindowFor(HitResult.Good) == nativeWindows.WindowFor(HitResult.Ok) &&
+            n.HitRadiusMs == nativeWindows.WindowFor(HitResult.Meh)), "DA windows and appearance");
+    }
+    var calculator = rules.CreateDifficultyCalculator(working);
+    var rating = calculator.Calculate();
+    stars.Add(rating.StarRating);
+    Check(rating.MaxCombo == notes.Count && rating.StarRating > 0 && double.IsFinite(rating.StarRating), "Stars and combo");
+    Check(calculator.Calculate([half]).StarRating < rating.StarRating &&
+        calculator.Calculate([twice]).StarRating > rating.StarRating &&
+        calculator.Calculate([hardRock]).StarRating > rating.StarRating &&
+        calculator.Calculate([da]).StarRating > calculator.Calculate([relaxed]).StarRating, "Modded star ratings");
     foreach (var rate in new ModRateAdjust[] { half, twice })
     {
         var practice = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [noFail, rate]);
@@ -256,6 +361,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
           stage.FirstAvailableHitWindows.WindowFor(HitResult.Miss) == 85, "HUD timing range");
     Check(stage.Playfield is Field, "Playfield creation");
 }
+if (stars.Count > 0) Console.WriteLine($"PASS star ratings {stars.Min():F2} to {stars.Max():F2} and DA gameplay settings");
 Console.WriteLine($"PASS {files} files, {total} notes, {holds} holds, {chains} links, {dropped} removed");
 using var host = new osu.Framework.Platform.HeadlessGameHost("Cy2Tests");
 using var game = new Smoke();
@@ -307,11 +413,12 @@ partial class Smoke : osu.Framework.Game
         Add(keyboard);
         keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
-        TestTarget addNote(float lane, int length, int offset = 0, bool chain = false, bool hardRock = false)
+        TestTarget addNote(float lane, int length, int offset = 0, bool chain = false, bool hardRock = false, float? od = null)
         {
             var note = new Pulse { StartTime = start + offset, EndTime = start + offset + length,
                 Lane = lane, Height = field.Path.At(start + offset), Chain = chain };
             if (hardRock) new Cy2ModHardRock().ApplyToHitObject(note);
+            if (od.HasValue) note.HitWindows = new PulseWindows(od);
             note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
             var target = new TestTarget(note);
             field.Add(target);
@@ -325,6 +432,7 @@ partial class Smoke : osu.Framework.Game
         var boundary = addNote(.15f, 2600, 250);
         var tap = addNote(.9f, 0, 900);
         var edgeTap = addNote(.2f, 0, 1050, hardRock: true);
+        var forgiving = addNote(.3f, 0, 1950, od: 2);
         var input = new InputState();
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
         void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
@@ -432,6 +540,13 @@ partial class Smoke : osu.Framework.Game
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
         }, 1900);
+        Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 2450);
+        Scheduler.AddDelayed(() =>
+        {
+            if (forgiving.Result.Type != HitResult.Meh || forgiving.Result.TimeOffset <= 85)
+                throw new Exception($"DA tap result {forgiving.Result.Type}, offset {forgiving.Result.TimeOffset}, Good limit {forgiving.HitObject.HitWindows.WindowFor(HitResult.Good)}, Meh limit {forgiving.HitObject.HitRadiusMs}");
+            Console.WriteLine("PASS adjustable late input window");
+        }, 2530);
         Scheduler.AddDelayed(() =>
         {
             if (!boundary.IsHit || boundary.Progress != 1 || boundary.Bar.FilledHeight != 0)

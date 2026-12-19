@@ -29,6 +29,22 @@ Open **Mods** in song select. **No Fail** and **Half Time** are under difficulty
 
 Choose one speed mod and open its settings to change speed in 0.01× steps. **Adjust pitch** is off by default and preserves the original pitch. Turn it on to lower pitch with Half Time or raise it with Double Time. No Fail works with either speed mod.
 
+### Difficulty Adjust
+
+Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings you want to change. You can combine DA with No Fail and either speed mod. Turn off Hard Rock before using DA.
+
+| Setting | What changes |
+| --- | --- |
+| HP Drain Rate (HP) | Higher values drain health faster. |
+| Accuracy (OD) | Higher values tighten the timing windows for Perfect, Good and Meh. |
+| Approach Rate (AR) | Higher values make notes appear later. At normal speed, AR 5 gives 1,200 ms of warning and AR 10 gives 450 ms. |
+
+Leave a setting off to keep its usual behaviour. For example, if you only change HP, notes still appear 850 ms before the beat and keep their normal timing windows.
+
+## Star ratings
+
+Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to Cy2Osu!.
+
 ## Score multipliers
 
 Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults were verified with lazer 2026.1215.0.
@@ -39,7 +55,10 @@ Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults 
 | Half Time at 0.75× speed | 0.55× |
 | Hard Rock | 1.09× |
 | Double Time at 1.50× speed | 1.23× |
+| Difficulty Adjust with no changes | 1.00× |
 | Autoplay | 1.00× |
+
+Difficulty Adjust uses osu!standard’s [score multiplier calculation](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Scoring/OsuScoreMultiplierCalculatorV2.cs). It compares enabled settings with the source difficulty. Moving a slider in either direction can lower the multiplier. For example, changing only OD from 5 to 5.5 gives 0.75×.
 
 Changing the playback speed updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
 
@@ -47,7 +66,7 @@ Changing the playback speed updates the multiplier. Adjust pitch has no effect o
 
 Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
 
-Each note shows its own result. A press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh**. A note left unplayed shows **Miss**. The timing text shows **Early** in blue or **Late** in orange with the difference in milliseconds. Presses within 15 ms show **On time**.
+Each note shows its own result. By default, a press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh**. A note left unplayed shows **Miss**. The timing text shows **Early** in blue or **Late** in orange with the difference in milliseconds. Presses within 15 ms show **On time**.
 
 For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
@@ -88,7 +107,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
 - Ordinary holds span the distance the line travels between start and end. Holds starting, ending, or crossing at a sweep reversal use a full-height gold bar. Their rings advance with elapsed hold time.
 - Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
-- Original geometric graphics. Star difficulty is a placeholder at zero. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
+- Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 
 ## References
 

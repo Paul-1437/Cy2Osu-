@@ -5,6 +5,7 @@ using osu.Game.Rulesets.Objects;
 using osu.Game.Rulesets.Objects.Types;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Osu.Scoring;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
@@ -71,6 +72,7 @@ public class Pulse : HitObject, IHasDuration
     public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
+    public double HitRadiusMs => HitWindows?.WindowFor(HitResult.Meh) ?? PulseWindows.Radius;
     public double EndTime { get; set; }
     public double Duration { get => EndTime - StartTime; set => EndTime = StartTime + value; }
     public override Judgement CreateJudgement() => new Judgement();
@@ -81,19 +83,34 @@ public class Pulse : HitObject, IHasDuration
 public sealed class PulseWindows : HitWindows
 {
     public const double Radius = 85;
+    private readonly double perfect = 30, good = 60, meh = Radius;
+
+    public PulseWindows(float? accuracy = null)
+    {
+        if (accuracy == null) return;
+        var standard = new OsuHitWindows();
+        standard.SetDifficulty(accuracy.Value);
+        perfect = standard.WindowFor(HitResult.Great);
+        good = standard.WindowFor(HitResult.Ok);
+        meh = standard.WindowFor(HitResult.Meh);
+    }
+
     public override bool IsHitResultAllowed(HitResult result) => result is HitResult.Miss or HitResult.Meh or HitResult.Good or HitResult.Perfect;
     public override void SetDifficulty(double difficulty) { }
     public override double WindowFor(HitResult result) => result switch
     {
-        HitResult.Perfect => 30,
-        HitResult.Good => 60,
-        HitResult.Meh or HitResult.Miss => Radius,
+        HitResult.Perfect => perfect,
+        HitResult.Good => good,
+        HitResult.Meh or HitResult.Miss => meh,
         _ => 0
     };
 }
 
 public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter<Pulse>(source, ruleset)
 {
+    public NoteAppearance Appearance { get; set; } = NoteAppearance.Normal;
+    public PulseWindows Windows { get; set; } = new();
+
     public override bool CanConvert() => Beatmap.HitObjects.All(h => h is ManiaHitObject or IHasPosition);
 
     protected override IEnumerable<Pulse> ConvertHitObject(HitObject original, IBeatmap beatmap, CancellationToken token)
@@ -109,6 +126,8 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         }
         yield return new Pulse
         {
+            Appearance = Appearance,
+            HitWindows = Windows,
             Lane = Math.Clamp(x, .05f, .95f),
             StartTime = original.StartTime,
             EndTime = original is IHasDuration d ? Math.Max(d.EndTime, original.StartTime) : original.StartTime,
