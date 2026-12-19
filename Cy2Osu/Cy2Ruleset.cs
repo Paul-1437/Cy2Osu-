@@ -58,7 +58,7 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
         public Frame()
         {
             Anchor = Origin = Anchor.Centre;
-            Size = new Vector2(.82f);
+            Size = new Vector2(1, .82f);
         }
     }
 }

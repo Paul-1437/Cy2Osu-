@@ -5,6 +5,8 @@ using osu.Game.Rulesets.Cy2Osu;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
 using osu.Game.Beatmaps.ControlPoints;
+using osu.Framework.Graphics;
+using osu.Framework.Graphics.Shapes;
 
 static void Check(bool passed, string message)
 {
@@ -20,6 +22,9 @@ Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) <
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
+using (var stage = new Stage(rules, new Beatmap<Pulse>(), []))
+using (var frame = stage.CreatePlayfieldAdjustmentContainer())
+    Check(frame.Width == 1 && frame.RelativeSizeAxes.HasFlag(Axes.X), "Full-width playfield");
 foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1..]) : new[] { a }))
 {
     using var stream = File.OpenRead(path);
@@ -46,15 +51,20 @@ using var host = new osu.Framework.Platform.HeadlessGameHost("Cy2Tests");
 using var game = new Smoke();
 host.Run(game);
 
+partial class TestField() : Field(new Sweep(new()))
+{
+    public Box Line => InternalChildren.OfType<Box>().Single();
+}
+
 partial class Smoke : osu.Framework.Game
 {
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Configuration.IGameplaySettings))] private readonly osu.Game.Configuration.IGameplaySettings settings = new Settings();
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Skinning.ISkinSource))] private readonly osu.Game.Skinning.ISkinSource skin = new osu.Game.Skinning.SkinProvidingContainer(new osu.Game.Skinning.ArgonSkin(null));
-    private Field field;
+    private TestField field;
     protected override void LoadComplete()
     {
         base.LoadComplete();
-        Add(field = new Field(new Sweep(new())));
+        Add(field = new TestField());
         double start = Time.Current + 350;
         Target addNote(float lane, int length)
         {
@@ -70,8 +80,19 @@ partial class Smoke : osu.Framework.Game
         var input = new InputState();
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
         void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
+        float approachDiameter = 0;
         Scheduler.AddDelayed(() =>
         {
+            approachDiameter = a.DrawWidth * a.Scale.X;
+            var line = field.Line;
+            if (line.DrawWidth != field.DrawWidth || line.DrawHeight != 3)
+                throw new Exception("Judgement line should span the field");
+        }, 100);
+        Scheduler.AddDelayed(() =>
+        {
+            float hitDiameter = a.DrawWidth * a.Scale.X;
+            if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 78)
+                throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
@@ -90,7 +111,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (field.Aim < .9f) throw new Exception("Aim transition");
-            Console.WriteLine("PASS chord, release, hold, mode transitions");
+            Console.WriteLine("PASS note growth, full-width line, chord, release, hold, mode transitions");
             Exit();
         }, 1250);
     }

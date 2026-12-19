@@ -16,7 +16,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 {
     private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.Aquamarine };
     private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
-    private readonly SpriteText label = new() { Font = FontUsage.Default.With(size: 18) };
+    private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
     private readonly HashSet<Button> down = [];
     private int mode;
     public float Aim { get; private set; }
@@ -29,8 +29,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     [BackgroundDependencyLoader]
     private void load()
     {
-        AddRangeInternal([new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("09142A"), Alpha = .76f },
-            line, HitObjectContainer, pointer, label]);
+        AddRangeInternal([line, HitObjectContainer, pointer, label]);
         updateLabel();
     }
 
@@ -73,9 +72,10 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 
 public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 {
+    private const float hitRadius = 42;
     [Resolved] private Field Field { get; set; }
     private Button? held;
-    private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(42) };
+    private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(68) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly Circle ring = new()
     {
@@ -83,13 +83,13 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Masking = true, BorderThickness = 2, BorderColour = Color4.White,
         Colour = Color4.White, Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = .01f }
     };
-    private readonly Box fill = new() { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 6 };
+    private readonly Box fill = new() { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 8 };
     protected override double InitialLifetimeOffset => 850;
 
     [BackgroundDependencyLoader]
     private void load()
     {
-        Size = new Vector2(54);
+        Size = new Vector2(2 * hitRadius);
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
         AddRangeInternal([ring, new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White }, core, fill, count]);
@@ -97,7 +97,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 
     private bool chain => HitObject.Chain && Field.CatchChains;
     public bool Accepts(double now) => !Judged && held == null && !chain &&
-        Math.Abs(now - HitObject.StartTime) <= 85 && (Field.Aim < .5f || (Position - Field.Mouse).Length <= 42);
+        Math.Abs(now - HitObject.StartTime) <= 85 && (Field.Aim < .5f || (Position - Field.Mouse).Length <= hitRadius);
 
     public void Press(Button key)
     {
@@ -121,7 +121,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
             if (now >= HitObject.EndTime) ApplyMaxResult();
         }
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + 85
-                 && Math.Abs(Field.Mouse.X - Position.X) <= 42) ApplyMaxResult();
+                 && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
         else if (now > HitObject.StartTime + 85) ApplyMinResult();
     }
 
@@ -129,17 +129,21 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     {
         base.Update();
         if (Judged) return;
-        float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / 850, 0, 1);
+        float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
         float x = HitObject.Lane + (HitObject.AimLane - HitObject.Lane) * Field.Aim;
         Position = new Vector2(x * Field.DrawWidth,
             (HitObject.Height + (Field.Scan - HitObject.Height) * Field.Pin) * Field.DrawHeight);
         count.Alpha = Field.Aim;
         ring.Alpha = Math.Max(Field.Pin, Field.Aim);
-        ring.Scale = new Vector2(1 + (1 - progress) * 2.5f);
+        // Accelerate into the beat, even when the sweep reverses near a note.
+        float growth = .25f + .75f * progress * (.5f + .5f * progress);
+        float bodyScale = growth + (1 - growth) * Field.Aim;
+        Scale = new Vector2((chain ? .62f : 1) * bodyScale);
+        // Keep the approach ring closing steadily while the note grows inside it.
+        ring.Scale = new Vector2((1 + (1 - progress) * 1.25f) / bodyScale);
         core.Colour = chain ? Color4.Gold : HitObject.Duration > 0 ? Color4.MediumPurple : Color4.Teal;
-        Scale = new Vector2((chain ? .62f : 1) * (.35f + .65f * Math.Max(progress, ring.Alpha)));
         Alpha = Math.Min(1, progress * 3);
-        fill.Height = held == null ? 0 : 48 * (float)Math.Clamp((Time.Current - HitObject.StartTime) / HitObject.Duration, 0, 1);
+        fill.Height = held == null ? 0 : (Height - 8) * (float)Math.Clamp((Time.Current - HitObject.StartTime) / HitObject.Duration, 0, 1);
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
