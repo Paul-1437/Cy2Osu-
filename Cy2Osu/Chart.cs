@@ -30,8 +30,8 @@ public sealed class Sweep
         return times.Length == 0 ? ms / 500 : beats[i] + (ms - times[i]) / lengths[i];
     }
 
-    private const float margin = .08f;
-    private const float travel = 1 - 2 * margin;
+    public const float Margin = .08f;
+    private const float travel = 1 - 2 * Margin;
     private const double beatsPerSweep = 4;
 
     private double phase(double ms)
@@ -40,7 +40,7 @@ public sealed class Sweep
         return cycle - Math.Floor(cycle);
     }
 
-    public float At(double ms) => margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
+    public float At(double ms) => Margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
 
     // Unfold the sweep at turnarounds. Subtracting the two Y positions would
     // make a hold that ends at its starting height disappear.
@@ -62,6 +62,9 @@ public sealed class Sweep
 public class Pulse : HitObject, IHasDuration
 {
     public float Lane, Height;
+    public float Clearance = float.PositiveInfinity;
+    public float MaxDiameter(float width, float height) =>
+        Clearance * .94f * Math.Min(width / NoteLayout.Width, height / NoteLayout.Height);
     public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
@@ -75,9 +78,15 @@ public class Pulse : HitObject, IHasDuration
 public sealed class PulseWindows : HitWindows
 {
     public const double Radius = 85;
-    public override bool IsHitResultAllowed(HitResult result) => result is HitResult.Miss or HitResult.Perfect;
+    public override bool IsHitResultAllowed(HitResult result) => result is HitResult.Miss or HitResult.Meh or HitResult.Good or HitResult.Perfect;
     public override void SetDifficulty(double difficulty) { }
-    public override double WindowFor(HitResult result) => IsHitResultAllowed(result) ? Radius : 0;
+    public override double WindowFor(HitResult result) => result switch
+    {
+        HitResult.Perfect => 30,
+        HitResult.Good => 60,
+        HitResult.Meh or HitResult.Miss => Radius,
+        _ => 0
+    };
 }
 
 public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter<Pulse>(source, ruleset)
@@ -120,17 +129,6 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
             n.Height = sweep.At(n.StartTime);
             return false;
         });
-        foreach (var chord in notes.GroupBy(n => n.StartTime))
-        {
-            if (chord.Count() == 1) continue;
-            var holds = chord.Where(n => n.Duration > 0).Select(n => n.Lane).ToArray();
-            foreach (var n in chord)
-            {
-                n.ChordHoldLanes = holds;
-                n.ChordSize = chord.Count();
-            }
-        }
-
         int run = 0;
         for (int i = 0; i < notes.Count; i++)
         {
@@ -142,6 +140,19 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
                 && Math.Abs(n.Lane - notes[i-1].Lane) <= .30f ? run + 1 : 1;
             if (run >= 4) n.Chain = notes[i-1].Chain = notes[i-2].Chain = notes[i-3].Chain = true;
         }
+        // Classify chains from musical patterns before resolving visual collisions.
+        NoteLayout.Arrange(notes, sweep, token);
+        foreach (var chord in notes.GroupBy(n => n.StartTime))
+        {
+            if (chord.Count() == 1) continue;
+            var holds = chord.Where(n => n.Duration > 0).Select(n => n.Lane).ToArray();
+            foreach (var n in chord)
+            {
+                n.ChordHoldLanes = holds;
+                n.ChordSize = chord.Count();
+            }
+        }
+
         return chart;
     }
 }

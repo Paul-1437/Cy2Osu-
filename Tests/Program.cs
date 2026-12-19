@@ -39,6 +39,46 @@ using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 
     Check(longBar.FilledHeight == longBar.Height, "Hold finishes at end time");
 }
 
+var windows = new PulseWindows();
+foreach (int sign in new[] { -1, 1 })
+{
+    Check(windows.ResultFor(sign * 30) == HitResult.Perfect, "Perfect limit");
+    Check(windows.ResultFor(sign * 31) == HitResult.Good && windows.ResultFor(sign * 60) == HitResult.Good, "Good window");
+    Check(windows.ResultFor(sign * 61) == HitResult.Meh && windows.ResultFor(sign * 85) == HitResult.Meh, "Meh window");
+    Check(windows.ResultFor(sign * 86) == HitResult.None, "Outside window");
+}
+
+static void checkSpacing(List<Pulse> notes, Sweep sweep)
+{
+    var visible = new List<(Pulse note, float low, float high)>();
+    foreach (var n in notes)
+    {
+        visible.RemoveAll(p => p.note.EndTime + 85 + 360 < n.StartTime - 850);
+        float end = n.Height + sweep.HoldSpan(n.StartTime, n.EndTime);
+        float low = Math.Min(n.Height, end), high = Math.Max(n.Height, end);
+        foreach (var p in visible)
+        {
+            float dx = Math.Abs(n.Lane - p.note.Lane);
+            float dy = Math.Max(low - p.high, p.low - high);
+            foreach (var (w,h) in new[] { (1280f,590f), (960f,640f), (1600f,500f) })
+            {
+                float sum = (n.MaxDiameter(w,h) + p.note.MaxDiameter(w,h)) / 2;
+                Check(sum > 0 && (dx * w >= sum || dy * h >= sum), "Overlapping note or hold");
+            }
+        }
+        visible.Add((n,low,high));
+    }
+}
+
+var dense = Enumerable.Range(0, 28).Select(i => new Pulse
+{
+    Lane = .5f, Height = sweep.At(i * 5), StartTime = i * 5, EndTime = i * 5
+}).ToList();
+NoteLayout.Arrange(dense, sweep);
+checkSpacing(dense, sweep);
+Check(dense.All(n => n.Height == sweep.At(n.StartTime)) && dense[0].Lane == .5f, "Keep chart positions where possible");
+Console.WriteLine("PASS dense same-lane stream and timing cutoffs");
+
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
 Check(rules.GetDefaultKeyBindings().Count() == 5, "Only four main keys and mode switch in settings");
@@ -71,6 +111,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
         && n.Duration >= 0), "Invalid converted note");
     Check(notes.GroupBy(n => n.StartTime).All(g => g.Count() <= 4), "Chord overflow");
     var pathSweep = new Sweep(map.ControlPointInfo);
+    checkSpacing(notes, pathSweep);
     foreach (var n in notes.Where(n => n.Duration > 0))
     {
         float span = pathSweep.HoldSpan(n.StartTime, n.EndTime);
@@ -83,7 +124,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     chains += notes.Count(n => n.Chain);
     dropped += raw.HitObjects.Count - notes.Count;
     using var stage = new Stage(rules, map, []);
-    Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == 85 &&
+    Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == 30 &&
           stage.FirstAvailableHitWindows.WindowFor(HitResult.Miss) == 85, "HUD timing range");
     Check(stage.Playfield is Field, "Playfield creation");
 }
@@ -105,12 +146,16 @@ partial class MappingProbe(osu.Game.Rulesets.RulesetInfo info)
 partial class TestField() : Field(new Sweep(new()))
 {
     public Box Line => InternalChildren.OfType<Box>().Single();
-    public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single().Text.ToString();
+    public SweepBoundary[] Limits => InternalChildren.OfType<SweepBoundary>().ToArray();
 }
 
 partial class TestTarget(Pulse pulse) : Target(pulse)
 {
     public float Diameter => DrawWidth * InternalChildren.Single(c => c.GetType() == typeof(Container)).Scale.X;
+    public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.TopCentre).Text.ToString();
+    public string Grade => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.Centre).Text.ToString();
+    public bool GradeVisible => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>()
+        .Any(t => t.Anchor == Anchor.Centre && t.Origin == Anchor.Centre && t.Alpha > 0 && Alpha > 0);
     public HoldBar Bar => InternalChildren.OfType<HoldBar>().Single();
 }
 
@@ -146,6 +191,7 @@ partial class Smoke : osu.Framework.Game
         var c = addNote(.75f, 400);
         var sustained = addNote(.85f, 1200);
         var tap = addNote(.9f, 0, 900);
+        var edgeTap = addNote(.2f, 0, 1050);
         var input = new InputState();
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
         void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
@@ -164,6 +210,9 @@ partial class Smoke : osu.Framework.Game
             barLength = sustained.Bar.DrawHeight;
             if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
                 throw new Exception("Expected 3x duration bar before key press");
+            var limits = field.Limits;
+            if (limits.Length != 2 || limits.Min(l => l.Y) != Sweep.Margin || limits.Max(l => l.Y) != 1 - Sweep.Margin)
+                throw new Exception("Sweep boundaries");
             var line = field.Line;
             if (line.DrawWidth != field.DrawWidth || line.DrawHeight != 3)
                 throw new Exception("Judgement line should span the field");
@@ -172,8 +221,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
-            if (!field.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
-                throw new Exception($"Early timing: {field.Feedback}, offset {gold.Result.TimeOffset}");
+            if (!gold.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
+                throw new Exception($"Early timing: {gold.Feedback}, offset {gold.Result.TimeOffset}");
         }, 240);
         Scheduler.AddDelayed(() =>
         {
@@ -181,7 +230,7 @@ partial class Smoke : osu.Framework.Game
             if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 78)
                 throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
-            if (field.Feedback != "On time") throw new Exception($"Centre timing: {field.Feedback}");
+            if (a.Feedback != "On time") throw new Exception($"Centre timing: {a.Feedback}");
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
             keyboard.PressKey(Key.Number2);
@@ -191,6 +240,8 @@ partial class Smoke : osu.Framework.Game
         }, 350);
         Scheduler.AddDelayed(() =>
         {
+            if (a.Grade != "Perfect" || c.Grade != "Miss" || !a.GradeVisible || !c.GradeVisible)
+                throw new Exception($"Chord results {a.Grade} {c.Grade}");
             if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
             press(Button.ChangeMode);
             release(Button.ChangeMode);
@@ -211,15 +262,20 @@ partial class Smoke : osu.Framework.Game
         }, 1290);
         Scheduler.AddDelayed(() =>
         {
+            if (tap.Grade != "Good" || tap.Result.Type != HitResult.Good) throw new Exception($"Late grade {tap.Grade} {tap.Result.Type}");
             if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
-            if (!field.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
-                throw new Exception($"Late timing: {field.Feedback}, offset {tap.Result.TimeOffset}");
+            if (!tap.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
+                throw new Exception($"Late timing: {tap.Feedback}, offset {tap.Result.TimeOffset}");
             Console.WriteLine("PASS early, on time, late and native judgement offsets");
             Console.WriteLine("PASS distant cursor tap in Aim");
             Console.WriteLine("PASS gold tap, note growth, full-width line, mixed keyboard chord, release, hold, mode transitions");
         }, 1350);
+        Scheduler.AddDelayed(() => keyboard.Key(Key.A), 1470);
         Scheduler.AddDelayed(() =>
         {
+            if (!edgeTap.GradeVisible || edgeTap.Grade != "Meh" || edgeTap.Result.Type != HitResult.Meh)
+                throw new Exception($"Expected Meh on late tap, got {edgeTap.Grade} at {edgeTap.Result.TimeOffset}");
+            Console.WriteLine("PASS local Perfect, Good, Meh and Miss indicators");
             if (!sustained.IsHit) throw new Exception("Hold did not finish across mode switches");
             Console.WriteLine("PASS fixed positions and duration bars across all modes");
             Exit();

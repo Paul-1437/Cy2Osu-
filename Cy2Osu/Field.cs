@@ -8,6 +8,7 @@ using osu.Framework.Input.Events;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Objects.Drawables;
 using osu.Game.Rulesets.UI;
+using osu.Game.Rulesets.Scoring;
 using osuTK;
 using osuTK.Graphics;
 
@@ -19,11 +20,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.Aquamarine };
     private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
     private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
-    private readonly OsuSpriteText timing = new()
-    {
-        Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Alpha = 0,
-        Font = FontUsage.Default.With(size: 24), Shadow = true
-    };
+    private readonly SweepBoundary top = new(true), bottom = new(false);
     private readonly HashSet<Button> down = [];
     private int mode;
     public float Aim { get; private set; }
@@ -37,7 +34,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     [BackgroundDependencyLoader]
     private void load()
     {
-        AddRangeInternal([line, HitObjectContainer, pointer, label, timing]);
+        AddRangeInternal([top, bottom, line, HitObjectContainer, pointer, label]);
         updateLabel();
     }
 
@@ -49,6 +46,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         float step = (float)Math.Clamp(Time.Elapsed / 360, 0, 1);
         Aim = Math.Clamp(mode == 2 ? Aim + step : Aim - step, 0, 1);
         Guide = Math.Clamp(mode == 1 ? Guide + step : Guide - step, 0, 1);
+        top.Alpha = bottom.Alpha = 1 - Aim;
         var start = new Vector2(DrawWidth * .5f, DrawHeight * Scan);
         line.Position = Vector2.Lerp(start, Mouse, Aim);
         line.Size = new Vector2(DrawWidth * (1 - Aim), 3);
@@ -67,28 +65,8 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         }
         var target = active.Where(t => t.Accepts(Time.Current)).OrderBy(t => t.HitObject.StartTime)
                            .ThenBy(t => t.HitObject.Lane).FirstOrDefault();
-        if (target != null)
-        {
-            // Show the press immediately, even when the hold is judged at its tail.
-            showTiming(Time.Current - target.HitObject.StartTime);
-            target.Press(e.Action);
-        }
+        target?.Press(e.Action);
         return true;
-    }
-
-    private void showTiming(double offset)
-    {
-        var ms = (int)Math.Round(offset);
-        var (text, colour) = ms switch
-        {
-            < -15 => ($"Early  {-ms} ms", Color4.LightSkyBlue),
-            > 15 => ($"Late  {ms} ms", Color4.Orange),
-            _ => ("On time", Color4.Aquamarine)
-        };
-        timing.ClearTransforms();
-        timing.Text = text;
-        timing.Colour = colour;
-        timing.FadeIn().Delay(380).FadeOut(240);
     }
 
     public void OnReleased(KeyBindingReleaseEvent<Button> e)
@@ -117,7 +95,18 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both
     };
     private HoldBar bar;
-    protected override double InitialLifetimeOffset => 850;
+    private readonly OsuSpriteText grade = new()
+    {
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, Alpha = 0,
+        Font = FontUsage.Default.With(size: 24), Shadow = true
+    };
+    private readonly OsuSpriteText timing = new()
+    {
+        Anchor = Anchor.Centre, Origin = Anchor.TopCentre, Alpha = 0,
+        Font = FontUsage.Default.With(size: 16), Shadow = true
+    };
+    private HitResult pressGrade;
+    protected override double InitialLifetimeOffset => NoteLayout.Approach;
 
     [BackgroundDependencyLoader]
     private void load()
@@ -130,6 +119,8 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         if (HitObject.Duration > 0)
             AddInternal(bar = new HoldBar(Field.Path, HitObject));
         AddInternal(count);
+        AddInternal(grade);
+        AddInternal(timing);
     }
 
     private bool chain => HitObject.Chain && Field.CatchChains;
@@ -148,14 +139,32 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 
     public void Press(Button key)
     {
+        double offset = Time.Current - HitObject.StartTime;
+        pressGrade = HitObject.HitWindows.ResultFor(offset);
+        showTiming(offset);
         if (HitObject.Duration > 0) held = key;
-        else ApplyMaxResult();
+        else ApplyResult(pressGrade);
+    }
+
+    private void showTiming(double offset)
+    {
+        int ms = (int)Math.Round(offset);
+        var (text, colour) = ms switch
+        {
+            < -15 => ($"Early  {-ms} ms", Color4.LightSkyBlue),
+            > 15 => ($"Late  {ms} ms", Color4.Orange),
+            _ => ("On time", Color4.Aquamarine)
+        };
+        timing.Text = text;
+        timing.Colour = colour;
+        timing.Y = bar == null ? 13 : -30;
+        timing.FadeIn().Delay(210).FadeOut(150);
     }
 
     public void Release(Button key)
     {
         if (Judged || held != key) return;
-        if (Time.Current >= HitObject.EndTime - 65) ApplyMaxResult();
+        if (Time.Current >= HitObject.EndTime - 65) ApplyResult(pressGrade);
         else ApplyMinResult();
         held = null;
     }
@@ -165,7 +174,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         double now = Time.Current;
         if (held != null)
         {
-            if (now >= HitObject.EndTime) ApplyMaxResult();
+            if (now >= HitObject.EndTime) ApplyResult(pressGrade);
         }
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + PulseWindows.Radius
                  && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
@@ -175,17 +184,22 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     protected override void Update()
     {
         base.Update();
+        Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
+        float limit = HitObject.MaxDiameter(Field.DrawWidth, Field.DrawHeight);
+        float fit = Math.Min(1, limit / Width);
+        grade.Scale = timing.Scale = count.Scale = new Vector2(fit);
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
-        Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
         count.Alpha = Field.Aim;
         ring.Alpha = Math.Max(Field.Guide, Field.Aim);
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
-        head.Scale = new Vector2((chain ? .62f : 1) * bodyScale);
-        // Keep the approach ring closing steadily while the note grows inside it.
-        ring.Scale = new Vector2((1 + (1 - progress) * 1.25f) / bodyScale);
+        float headScale = (chain ? .62f : 1) * fit;
+        head.Scale = new Vector2(headScale * bodyScale);
+        float outer = Math.Min(headScale * (1 + (1 - progress) * 1.25f), limit / Width);
+        ring.Scale = new Vector2(outer / Math.Max(.001f, head.Scale.X));
+        if (bar != null) bar.Scale = new Vector2(fit, 1);
         core.Colour = chain ? Color4.Gold : HitObject.Duration > 0 ? Color4.MediumPurple : Color4.Teal;
         Alpha = Math.Min(1, progress * 3);
         bar?.SetProgress(Field.DrawHeight, held.HasValue ? Time.Current : HitObject.StartTime);
@@ -193,11 +207,30 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 
     protected override void UpdateHitStateTransforms(ArmedState state)
     {
-        if (state == ArmedState.Idle) { held = null; return; }
+        if (state == ArmedState.Idle)
+        {
+            held = null;
+            pressGrade = HitResult.None;
+            grade.Alpha = timing.Alpha = 0;
+            head.Alpha = 1;
+            if (bar != null) bar.Alpha = 1;
+            return;
+        }
         if (state == ArmedState.Hit) bar?.SetProgress(Field.DrawHeight, HitObject.EndTime);
-        if (bar == null) this.ScaleTo(state == ArmedState.Hit ? 1.4f : .6f, 150);
-        this.FadeColour(state == ArmedState.Hit ? Color4.Aquamarine : Color4.Red, 60)
-            .FadeOut(150).Expire();
+        var (text, colour) = Result.Type switch
+        {
+            HitResult.Perfect => ("Perfect", Color4.Gold),
+            HitResult.Good => ("Good", Color4.Aquamarine),
+            HitResult.Meh => ("Meh", Color4.LightSkyBlue),
+            _ => ("Miss", Color4.Salmon)
+        };
+        grade.Text = text;
+        grade.Colour = colour;
+        head.FadeOut(80);
+        count.FadeOut(40);
+        bar?.FadeOut(100);
+        grade.FadeInFromZero(45);
+        this.Delay(210).FadeOut(NoteLayout.Feedback - 210).Expire();
     }
 }
 
