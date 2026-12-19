@@ -51,6 +51,8 @@ foreach (double turn in new[] { 1500d, 2500d })
             Math.Abs(bar.FilledHeight - bar.Height / 2) < .01, "Boundary contact keeps the ordinary hold fill");
         Check(bar.Masking && bar.CornerRadius == 10 && bar.BorderThickness == 3,
             "Short holds should have a rounded outline in both directions");
+        Check(bar.Width == 48 && bar.Children.Count == 2 && bar.Children[1] is Box { Width: 40 },
+            "Purple holds should contain only the background and widened fill, without end markers");
     }
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
@@ -68,7 +70,7 @@ using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 
 {
     longBar.SetProgress(1000, 3500);
     Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Multiple reversals during a hold");
-    Check(longBar.FilledHeight == 0 && longBar.CornerRadius == 0, "Yellow rail stays square without fill");
+    Check(longBar.Width == 46 && longBar.FilledHeight == 0 && longBar.CornerRadius == 0, "Yellow rail stays square without fill");
     longBar.SetProgress(1000, 5500);
     Check(longBar.FilledHeight == 0, "No column at completion");
 }
@@ -519,6 +521,12 @@ partial class Smoke : osu.Framework.Game
     {
         base.LoadComplete();
         Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
+        Fonts.AddStore(new osu.Game.Graphics.OsuIcon.OsuIconStore(Textures));
+        var standardIcon = new OsuRuleset().CreateIcon();
+        Add(new osu.Game.Graphics.Containers.ConstrainedIconContainer
+        {
+            Size = new osuTK.Vector2(28, 22), Icon = standardIcon
+        });
         var icon = new Cy2Ruleset().CreateIcon();
         var slot = new osu.Game.Graphics.Containers.ConstrainedIconContainer
         {
@@ -604,16 +612,24 @@ partial class Smoke : osu.Framework.Game
             approachDiameter = a.Diameter;
             scanRing = a.Ring.Width;
             var arcs = icon.ChildrenOfType<CircularProgress>().ToArray();
-            var stroke = icon.ChildrenOfType<CircularContainer>().Single();
+            var iconLine = icon.ChildrenOfType<Circle>().Single();
             float scaled = icon.DrawWidth * icon.Scale.X;
-            if (!float.IsFinite(scaled) || scaled < 20 || scaled > slot.DrawHeight + .01f)
-                throw new Exception($"Invalid toolbar icon size {scaled}");
-            if (arcs.Length != 2 || arcs.Any(arc => arc.DrawWidth != arc.DrawHeight || arc.DrawWidth < 26) ||
-                stroke.DrawWidth <= arcs[0].DrawWidth || stroke.DrawHeight < 1)
-                throw new Exception("Mode icon should retain a round shape and a longer judgement line");
-            if (Math.Abs(stroke.DrawHeight / icon.DrawWidth - 8f / 90) > .0001f ||
-                arcs.Any(arc => Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - stroke.DrawHeight) > .001f))
-                throw new Exception("Icon arcs and judgement line should match the official outer stroke");
+            float standardSize = standardIcon.DrawWidth * standardIcon.Scale.X;
+            if (!float.IsFinite(scaled + standardSize) || Math.Abs(scaled - slot.DrawHeight) > .01f ||
+                Math.Abs(scaled - standardSize) > .01f || iconLine.DrawWidth != icon.DrawWidth)
+                throw new Exception($"Toolbar strikethrough should span the osu!standard slot ({scaled} vs {standardSize})");
+            if (arcs.Length != 2 || arcs[0].Anchor != Anchor.TopCentre || arcs[1].Anchor != Anchor.BottomCentre ||
+                iconLine.DrawHeight * icon.Scale.Y < 2.4f)
+                throw new Exception("Expected two opposing arcs and a bold scan line");
+            foreach (var arc in arcs)
+            {
+                var clip = (Container)arc.Parent;
+                float gap = Math.Abs(clip.DrawPosition.Y) - clip.DrawHeight - iconLine.DrawHeight / 2;
+                if (!clip.Masking || gap * icon.Scale.Y < 1 || Math.Abs(arc.DrawWidth - arc.DrawHeight) > .001f ||
+                    Math.Abs(arc.DrawWidth / iconLine.DrawWidth - .86f) > .001f ||
+                    Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - iconLine.DrawHeight) > .001f)
+                    throw new Exception("Keep equal strokes, horizontal overhang and a clear gap on each side of the line");
+            }
             if (!a.Core.Colour.Equals(a.Ring.Colour) || !a.Core.Colour.Equals(outlined.ChildrenOfType<CircularProgress>().Single().Colour))
                 throw new Exception("Tap and Traceable ring should share the same sweep colour");
             foreach (var special in new[] { gold, b, boundary })
@@ -628,7 +644,7 @@ partial class Smoke : osu.Framework.Game
             }
             var rails = traceField.ChildrenOfType<HoldBar>().ToArray();
             if (rails.Length != 2 || rails.Count(rail => rail.Full) != 1 || rails.Any(rail =>
-                !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
+                rail.Width != (rail.Full ? 46 : 48) || !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
                 rail.Children.Single() is not Box { Alpha: 0, AlwaysPresent: true, IsPresent: true }))
                 throw new Exception("Expected a hollow round-cornered purple rail and a square-cornered yellow rail");
             Console.WriteLine("PASS toolbar icon, first Traceable note, tap and both hold outlines");

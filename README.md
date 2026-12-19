@@ -95,7 +95,7 @@ Each note shows its own result. By default, a press up to 30 ms early or late ea
 
 For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For a purple hold, press at the round head and hold until the mint fill reaches the white end mark on the rounded rectangle. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+For a purple hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
@@ -120,7 +120,7 @@ If you prefer to open the folder yourself, use the [default data location](https
 
 ## Play your first map
 
-1. Select **Cy2Osu!** using the circle with a horizontal judgement line through it. Enable **Show converted** in song select.
+1. Select **Cy2Osu!** using the split circle with a bold horizontal line extending past both sides. Enable **Show converted** in song select.
 2. Choose an osu!standard difficulty. In Scan, tap **Z** or **X** when the line reaches a note. Hold the key for purple notes and press **Space** to try Guided or Aim.
 
 ### Optional mania practice maps

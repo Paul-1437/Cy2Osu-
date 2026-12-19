@@ -6,17 +6,16 @@ using osuTK;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
-// Keep both gaps transparent so the icon can be tinted on any song-select background.
 public sealed partial class Cy2Icon : CompositeDrawable
 {
-    // The built-in ruleset icons have an 8-pixel outer stroke on a 90-pixel canvas.
-    private const float stroke = 8f / 90;
     private const float diameter = .86f;
-    private const float gapAngle = 15;
+    private const float stroke = 10f / 90;
+    private const float gap = 5f / 90;
+    private const float arcHeight = (diameter - stroke) / 2 - gap;
 
     public Cy2Icon()
     {
-        // Lazer's ConstrainedIconContainer scales the intrinsic draw size to its slot.
+        // ConstrainedIconContainer needs a non-zero intrinsic size to scale the icon.
         Size = new Vector2(32);
         InternalChild = new Container
         {
@@ -24,21 +23,29 @@ public sealed partial class Cy2Icon : CompositeDrawable
             RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit,
             Children =
             [
-                arc(-90 + gapAngle), arc(90 + gapAngle),
-                new CircularContainer
+                arc(Anchor.TopCentre),
+                arc(Anchor.BottomCentre),
+                new Circle
                 {
-                    Anchor = Anchor.Centre, Origin = Anchor.Centre, Masking = true,
-                    RelativeSizeAxes = Axes.Both, Size = new Vector2(1, stroke),
-                    Child = new Box { RelativeSizeAxes = Axes.Both }
+                    Anchor = Anchor.Centre, Origin = Anchor.Centre,
+                    RelativeSizeAxes = Axes.Both, Size = new Vector2(1, stroke)
                 }
             ]
         };
     }
 
-    private static CircularProgress arc(float rotation) => new()
+    // Clip parallel to the scan line so both gaps stay transparent on any background.
+    private static Container arc(Anchor edge) => new()
     {
-        Anchor = Anchor.Centre, Origin = Anchor.Centre,
-        RelativeSizeAxes = Axes.Both, Size = new Vector2(diameter),
-        Rotation = rotation, Progress = (180 - 2 * gapAngle) / 360d, InnerRadius = 2 * stroke / diameter
+        Anchor = Anchor.Centre, Origin = edge,
+        RelativePositionAxes = Axes.Y, Y = edge == Anchor.TopCentre ? -diameter / 2 : diameter / 2,
+        RelativeSizeAxes = Axes.Both, Size = new Vector2(diameter, arcHeight),
+        Masking = true,
+        Child = new CircularProgress
+        {
+            Anchor = edge, Origin = edge,
+            RelativeSizeAxes = Axes.Both, Size = new Vector2(1, diameter / arcHeight),
+            Progress = 1, InnerRadius = 2 * stroke / diameter
+        }
     };
 }
