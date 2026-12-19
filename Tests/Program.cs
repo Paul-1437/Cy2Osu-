@@ -49,6 +49,8 @@ foreach (double turn in new[] { 1500d, 2500d })
         bar.SetProgress(1000, (start + end) / 2);
         Check(!bar.Full && Math.Abs(bar.Height - rail.Length * 1000) < .01 &&
             Math.Abs(bar.FilledHeight - bar.Height / 2) < .01, "Boundary contact keeps the ordinary hold fill");
+        Check(bar.Masking && bar.CornerRadius == 10 && bar.BorderThickness == 3,
+            "Short holds should have a rounded outline in both directions");
     }
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
@@ -56,11 +58,17 @@ foreach (double turn in new[] { 1500d, 2500d })
 Check(!sweep.HoldRail(1499.75, 1750).Full && !sweep.HoldRail(1250, 1500.25).Full,
     "Half-millisecond timestamp rounding should count as touching the boundary");
 Check(!sweep.HoldRail(1520, 1690).Full && !sweep.HoldRail(1500, 1500).Full, "Ordinary holds and taps");
+using (var tiny = new HoldBar(sweep, new Pulse { StartTime = 1510, EndTime = 1520 }))
+{
+    tiny.SetProgress(500, 1515);
+    Check(tiny.CornerRadius == tiny.Height / 2 && tiny.BorderThickness < tiny.CornerRadius &&
+        Math.Abs(tiny.FilledHeight - tiny.Height / 2) < .001, "A very short hold should keep its duration and fit its corners");
+}
 using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 5500 }))
 {
     longBar.SetProgress(1000, 3500);
     Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Multiple reversals during a hold");
-    Check(longBar.FilledHeight == 0, "Yellow rail must not fill");
+    Check(longBar.FilledHeight == 0 && longBar.CornerRadius == 0, "Yellow rail stays square without fill");
     longBar.SetProgress(1000, 5500);
     Check(longBar.FilledHeight == 0, "No column at completion");
 }
@@ -620,8 +628,9 @@ partial class Smoke : osu.Framework.Game
             }
             var rails = traceField.ChildrenOfType<HoldBar>().ToArray();
             if (rails.Length != 2 || rails.Count(rail => rail.Full) != 1 || rails.Any(rail =>
-                rail.Children.Count != 4 || rail.Children.Any(c => c.DrawWidth > 3 && c.DrawHeight > 3)))
-                throw new Exception("Expected hollow yellow and purple holds");
+                !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
+                rail.Children.Single() is not Box { Alpha: 0, AlwaysPresent: true, IsPresent: true }))
+                throw new Exception("Expected a hollow round-cornered purple rail and a square-cornered yellow rail");
             Console.WriteLine("PASS toolbar icon, first Traceable note, tap and both hold outlines");
             if (a.Ring.Alpha <= 0 || scanRing <= a.Diameter)
                 throw new Exception("Missing Scan approach outline");

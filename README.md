@@ -93,7 +93,7 @@ Each note shows its own result. By default, a press up to 30 ms early or late ea
 
 For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For a purple hold, press at the round head and hold until the mint fill reaches the white end mark. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+For a purple hold, press at the round head and hold until the mint fill reaches the white end mark on the rounded rectangle. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
@@ -128,7 +128,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
-- A hold stays purple when the judgement line travels in one direction, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time.
+- A hold stays purple when the judgement line travels in one direction, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
 - Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
 - Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 

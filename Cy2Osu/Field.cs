@@ -294,16 +294,16 @@ public partial class HoldBar : Container
         Origin = Anchor.TopCentre;
         Width = Full ? 46 : 36;
         Rotation = rail.End < rail.Start ? 180 : 0;
+        if (outlineOnly || !Full)
+        {
+            Masking = true;
+            BorderColour = Colour4.FromHex(Full ? "FFD451" : "DAC9FF");
+            BorderThickness = 3;
+        }
         if (outlineOnly)
         {
-            Colour = Colour4.FromHex(Full ? "FFD451" : "DAC9FF");
-            Children =
-            [
-                new Box { RelativeSizeAxes = Axes.Y, Width = 3 },
-                new Box { RelativeSizeAxes = Axes.Y, Width = 3, X = Width - 3 },
-                new Box { RelativeSizeAxes = Axes.X, Height = 3 },
-                new Box { RelativeSizeAxes = Axes.X, Height = 3, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft }
-            ];
+            // The mask draws the border over this transparent surface in Traceable.
+            Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = 0, AlwaysPresent = true };
             return;
         }
         if (Full)
@@ -329,11 +329,10 @@ public partial class HoldBar : Container
         };
         Children =
         [
-            new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("DAC9FF") },
-            new Box { RelativeSizeAxes = Axes.Y, X = 3, Width = 30, Colour = Colour4.FromHex("6342AB") },
+            new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("6342AB") },
             fill,
-            new Box { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 42, Height = 5 },
-            new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 42, Height = 4 }
+            new Box { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 22, Height = 4, Y = -4 },
+            new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 22, Height = 3, Y = 4 }
         ];
     }
 
@@ -341,6 +340,11 @@ public partial class HoldBar : Container
     {
         Y = (rail.Start - headY) * fieldHeight;
         Height = rail.Length * fieldHeight;
+        if (!Full)
+        {
+            CornerRadius = Math.Min(10, Height / 2);
+            BorderThickness = Math.Min(3, Height / 4);
+        }
         if (fill != null) fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
     }
 }
