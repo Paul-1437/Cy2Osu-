@@ -3,6 +3,7 @@ using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.Cy2Osu;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Mods;
 using osu.Game.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
@@ -25,19 +26,38 @@ timing.Add(1000, new TimingControlPoint { BeatLength = 250 });
 var sweep = new Sweep(timing);
 Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) < .001
     && Math.Abs(sweep.At(2500) - .08f) < .001, "Tempo continuity");
-Check(Math.Abs(sweep.HoldSpan(500, 1250) - (sweep.At(1250) - sweep.At(500))) < .001,
+var standard = sweep.HoldRail(500, 1250);
+Check(!standard.Full && Math.Abs(standard.Length - (sweep.At(1250) - sweep.At(500))) < .001,
     "Bar should match the line through tempo changes");
-Check(Math.Abs(sweep.HoldSpan(1500, 2000) - 2 * sweep.HoldSpan(1500, 1750)) < .001
-    && sweep.HoldSpan(1500, 1750) < 0, "Upward duration scaling");
-Check(Math.Abs(sweep.HoldSpan(1250, 1750)) > .41, "Reversal must not cancel hold length");
+Check(sweep.HoldRail(1500, 1750).Full && sweep.HoldRail(1250, 1500).Full &&
+    sweep.HoldRail(1250, 1750).Full && sweep.HoldRail(2500, 2550).Full, "Boundary starts, ends and crossings");
+Check(!sweep.HoldRail(1520, 1690).Full && !sweep.HoldRail(1500, 1500).Full, "Ordinary holds and taps");
 using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 5500 }))
 {
     longBar.SetProgress(1000, 3500);
-    Check(longBar.Height is > 900 and <= 1000 && longBar.Rotation == 180, "Long hold fits");
+    Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Boundary-to-boundary hold");
     Check(Math.Abs(longBar.FilledHeight - longBar.Height / 2) < .01, "Halfway through long hold");
     longBar.SetProgress(1000, 5500);
     Check(longBar.FilledHeight == longBar.Height, "Hold finishes at end time");
 }
+using (var crossing = new HoldBar(sweep, new Pulse { StartTime = 1250, EndTime = 1750 }))
+{
+    crossing.SetProgress(1000, 1500);
+    Check(Math.Abs(crossing.Y + sweep.At(1250) * 1000 - 80) < .01 && crossing.Height > 839,
+        "A hold crossing a reversal must begin at the border without moving the head");
+}
+Check(NoteLayout.Opacity(551) == 0 && NoteLayout.Opacity(500) is > 0 and < 1 &&
+      NoteLayout.Opacity(435) == 1, "Smooth fade-in");
+var sequence = new List<Pulse> { new() { StartTime = 0, EndTime = 1000 } };
+sequence.AddRange(Enumerable.Range(0, 7).Select(i => new Pulse { StartTime = 500, EndTime = 500, Lane = i / 8f }));
+sequence.Add(new Pulse { StartTime = 501, EndTime = 501 });
+ChartConverter.LimitChords(sequence);
+Check(sequence.Count == 6 && sequence.Count(n => n.StartTime == 500) == 4 && sequence.Last().StartTime == 501,
+    "Only the five-plus chord should be trimmed");
+var chordReplay = new Performance(new Beatmap<Pulse> { HitObjects = sequence }).Generate();
+Check(chordReplay.Frames.Cast<ActionFrame>().Any(f => f.Keys.Count == 5 && !f.Keys.Contains(Button.ChangeMode)),
+    "An existing hold must not block a four-note chord");
+Console.WriteLine("PASS fade, boundary bars, chord cap and simultaneous hold autoplay");
 
 var windows = new PulseWindows();
 foreach (int sign in new[] { -1, 1 })
@@ -53,17 +73,20 @@ static void checkSpacing(List<Pulse> notes, Sweep sweep)
     var visible = new List<(Pulse note, float low, float high)>();
     foreach (var n in notes)
     {
-        visible.RemoveAll(p => p.note.EndTime + 85 + 360 < n.StartTime - 850);
-        float end = n.Height + sweep.HoldSpan(n.StartTime, n.EndTime);
-        float low = Math.Min(n.Height, end), high = Math.Max(n.Height, end);
+        visible.RemoveAll(p => p.note.EndTime + 85 + 360 < n.StartTime - NoteLayout.Approach);
+        var rail = sweep.HoldRail(n.StartTime, n.EndTime);
+        float low = Math.Min(rail.Start, rail.End), high = Math.Max(rail.Start, rail.End);
         foreach (var p in visible)
         {
             float dx = Math.Abs(n.Lane - p.note.Lane);
             float dy = Math.Max(low - p.high, p.low - high);
             foreach (var (w,h) in new[] { (1280f,590f), (960f,640f), (1600f,500f) })
             {
-                float sum = (n.MaxDiameter(w,h) + p.note.MaxDiameter(w,h)) / 2;
-                Check(sum > 0 && (dx * w >= sum || dy * h >= sum), "Overlapping note or hold");
+                float sum = (n.RingDiameter + p.note.RingDiameter) / 2 * Math.Min(1, Math.Min(w / 1280, h / 590));
+                if (n.StartTime == p.note.StartTime)
+                    Check(dx * w >= sum, "Overlapping chord");
+                else if (Math.Max(dx * 1280, dy * 590) >= 122)
+                    Check(dx * w >= sum || dy * h >= sum, "Ring entered clear space");
             }
         }
         visible.Add((n,low,high));
@@ -74,7 +97,9 @@ var dense = Enumerable.Range(0, 28).Select(i => new Pulse
 {
     Lane = .5f, Height = sweep.At(i * 5), StartTime = i * 5, EndTime = i * 5
 }).ToList();
+dense.AddRange(Enumerable.Range(0, 4).Select(_ => new Pulse { Lane = .5f, Height = sweep.At(140), StartTime = 140, EndTime = 140 }));
 NoteLayout.Arrange(dense, sweep);
+Check(dense.Count == 32 && dense.All(n => n.RingDiameter >= 112), "Dense runs should retain full heads");
 checkSpacing(dense, sweep);
 Check(dense.All(n => n.Height == sweep.At(n.StartTime)) && dense[0].Lane == .5f, "Keep chart positions where possible");
 Console.WriteLine("PASS dense same-lane stream and timing cutoffs");
@@ -107,6 +132,12 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     var working = new FlatWorkingBeatmap(raw);
     var map = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, []);
     var notes = map.HitObjects;
+    var hardRock = rules.GetModsFor(ModType.DifficultyIncrease).Single(m => m.Acronym == "HR");
+    var hard = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hardRock]);
+    Check(hard.HitObjects.Count == notes.Count && hard.HitObjects.Zip(notes).All(pair =>
+        pair.First.Diameter == 84 && pair.Second.Diameter == 112 &&
+        pair.First.Lane == pair.Second.Lane && pair.First.StartTime == pair.Second.StartTime),
+        "Hard Rock should change size only");
     Check(notes.Count > 0 && notes.All(n => n.Lane is >= 0 and <= 1 && n.Height is >= 0 and <= 1
         && n.Duration >= 0), "Invalid converted note");
     Check(notes.GroupBy(n => n.StartTime).All(g => g.Count() <= 4), "Chord overflow");
@@ -114,8 +145,8 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     checkSpacing(notes, pathSweep);
     foreach (var n in notes.Where(n => n.Duration > 0))
     {
-        float span = pathSweep.HoldSpan(n.StartTime, n.EndTime);
-        Check(Math.Abs(span) > 0 && n.Height + span is >= -.0001f and <= 1.0001f, "Invalid hold extent");
+        var rail = pathSweep.HoldRail(n.StartTime, n.EndTime);
+        Check(rail.Length > 0 && rail.Length <= .84001f, "Invalid hold extent");
     }
     var replay = new Performance(map).Generate();
     Check(replay.Frames.Count > 0 && ((ActionFrame)replay.Frames.Last()).Keys.Count == 0, "Auto release");
@@ -190,6 +221,7 @@ partial class Smoke : osu.Framework.Game
         var b = addNote(.50f, 400);
         var c = addNote(.75f, 400);
         var sustained = addNote(.85f, 1200);
+        var boundary = addNote(.15f, 2600, 250);
         var tap = addNote(.9f, 0, 900);
         var edgeTap = addNote(.2f, 0, 1050);
         var input = new InputState();
@@ -207,6 +239,9 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             approachDiameter = a.Diameter;
+            if (!boundary.Bar.Full || Math.Abs(boundary.Bar.DrawHeight - .84f * field.DrawHeight) > .1f
+                || boundary.Alpha is <= 0 or >= 1)
+                throw new Exception($"Expected fading full-height hold, got {boundary.Alpha}, {boundary.Bar.DrawHeight}");
             barLength = sustained.Bar.DrawHeight;
             if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
                 throw new Exception("Expected 3x duration bar before key press");
@@ -227,7 +262,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             float hitDiameter = a.Diameter;
-            if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 78)
+            if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 105)
                 throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
             if (a.Feedback != "On time") throw new Exception($"Centre timing: {a.Feedback}");
@@ -249,6 +284,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
+            if (tap.Alpha is <= 0 or >= 1) throw new Exception("Tap should be fading in");
             checkFixed();
             keyboard.ReleaseKey(Key.Number2);
             press(Button.ChangeMode);

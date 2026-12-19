@@ -24,7 +24,12 @@ public class Cy2Ruleset : Ruleset
     public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Difficulty(RulesetInfo, map);
     public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap map, IReadOnlyList<Mod> mods = null)
         => new Stage(this, map, mods);
-    public override IEnumerable<Mod> GetModsFor(ModType type) => type == ModType.Automation ? [new Cy2ModAutoplay()] : [];
+    public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
+    {
+        ModType.Automation => [new Cy2ModAutoplay()],
+        ModType.DifficultyIncrease => [new Cy2ModHardRock()],
+        _ => []
+    };
     public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
     {
         yield return new(InputKey.D, Button.One);

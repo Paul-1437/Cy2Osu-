@@ -4,11 +4,19 @@ namespace osu.Game.Rulesets.Cy2Osu;
 // All distances are measured in a reference playfield, then fitted to the viewport.
 public static class NoteLayout
 {
-    public const double Approach = 850;
+    public const double Approach = 550;
+    public const double FadeIn = 115;
+    public const float NormalDiameter = 112;
     public const double Feedback = 360;
     public const float Width = 1280, Height = 590;
-    private const float spacing = 100;
+    private const float spacing = NormalDiameter + 10;
     private const float edge = Width * .05f;
+
+    public static float Opacity(double timeUntilHit)
+    {
+        float t = (float)Math.Clamp((Approach - timeUntilHit) / FadeIn, 0, 1);
+        return t * t * (3 - 2 * t);
+    }
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
     {
@@ -18,17 +26,22 @@ public static class NoteLayout
         {
             token.ThrowIfCancellationRequested();
             visible.RemoveAll(s => s.Note.EndTime + PulseWindows.Radius + Feedback < note.StartTime - Approach);
-            float y = note.Height * Height;
-            float tail = y + sweep.HoldSpan(note.StartTime, note.EndTime) * Height;
-            var current = new Span(note, Math.Min(y, tail), Math.Max(y, tail));
-            blockers.Clear();
-            foreach (var other in visible)
-                if (current.VerticalGap(other) < spacing)
-                    blockers.Add(other.Note.Lane * Width);
-
-            note.Lane = nearestFree(note.Lane * Width, blockers) / Width;
-            // Bound the outer approach rings and any extreme-density fallback
-            // by the actual separation of two full head-to-tail rectangles.
+            var rail = sweep.HoldRail(note.StartTime, note.EndTime);
+            var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
+            // Prefer a clear gap. If the screen is saturated, relax spacing
+            // for the oldest different-time notes first, never for this chord.
+            float? x = null;
+            for (int first = 0; first <= visible.Count && x == null; first++)
+            {
+                blockers.Clear();
+                for (int i = first; i < visible.Count; i++)
+                    if (current.VerticalGap(visible[i]) < spacing)
+                        blockers.Add(visible[i].Note.Lane * Width);
+                x = nearestFree(note.Lane * Width, blockers);
+                if (first < visible.Count && visible[first].Note.StartTime == note.StartTime) break;
+            }
+            note.Lane = (x ?? note.Lane * Width) / Width;
+            // Approach rings can contract in crowded passages. Heads stay full size.
             note.Clearance = 2 * Math.Min(note.Lane, 1 - note.Lane) * Width;
             foreach (var other in visible)
             {
@@ -45,11 +58,10 @@ public static class NoteLayout
         public float VerticalGap(Span other) => Math.Max(Top - other.Bottom, other.Top - Bottom);
     }
 
-    private static float nearestFree(float desired, List<float> blockers)
+    private static float? nearestFree(float desired, List<float> blockers)
     {
         blockers.Sort();
         float best = desired, distance = float.PositiveInfinity;
-        float fallback = desired, widest = 0;
         float left = edge;
         for (int i = 0; i <= blockers.Count; i++)
         {
@@ -62,11 +74,8 @@ public static class NoteLayout
                 float delta = Math.Abs(candidate - desired);
                 if (delta < distance) (best, distance) = (candidate, delta);
             }
-            // If full-size heads cannot fit, split the widest free interval.
-            if (right - left > widest)
-                (fallback, widest) = ((left + right) / 2, right - left);
             left = right;
         }
-        return float.IsFinite(distance) ? best : fallback;
+        return float.IsFinite(distance) ? best : null;
     }
 }

@@ -79,10 +79,11 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 
 public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 {
-    private const float hitRadius = 42;
+    private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
+    private float hitRadius => HitObject.Diameter * viewportFit / 2;
     [Resolved] private Field Field { get; set; }
     private Button? held;
-    private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new Vector2(68) };
+    private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly Circle ring = new()
     {
@@ -111,13 +112,14 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     [BackgroundDependencyLoader]
     private void load()
     {
-        Size = new Vector2(2 * hitRadius);
+        Size = new Vector2(HitObject.Diameter);
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
         head.Children = [ring, new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White }, core];
+        if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject);
+        if (bar?.Full == true) AddInternal(bar);
         AddInternal(head);
-        if (HitObject.Duration > 0)
-            AddInternal(bar = new HoldBar(Field.Path, HitObject));
+        if (bar?.Full == false) AddInternal(bar);
         AddInternal(count);
         AddInternal(grade);
         AddInternal(timing);
@@ -185,8 +187,8 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     {
         base.Update();
         Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
-        float limit = HitObject.MaxDiameter(Field.DrawWidth, Field.DrawHeight);
-        float fit = Math.Min(1, limit / Width);
+        float fit = viewportFit;
+        float limit = HitObject.RingDiameter * fit;
         grade.Scale = timing.Scale = count.Scale = new Vector2(fit);
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
@@ -200,8 +202,9 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         float outer = Math.Min(headScale * (1 + (1 - progress) * 1.25f), limit / Width);
         ring.Scale = new Vector2(outer / Math.Max(.001f, head.Scale.X));
         if (bar != null) bar.Scale = new Vector2(fit, 1);
-        core.Colour = chain ? Color4.Gold : HitObject.Duration > 0 ? Color4.MediumPurple : Color4.Teal;
-        Alpha = Math.Min(1, progress * 3);
+        core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
+            chain ? Color4.Gold : bar != null ? Color4.MediumPurple : Color4.Teal;
+        Alpha = NoteLayout.Opacity(HitObject.StartTime - Time.Current);
         bar?.SetProgress(Field.DrawHeight, held.HasValue ? Time.Current : HitObject.StartTime);
     }
 
@@ -239,7 +242,9 @@ public partial class HoldBar : Container
 {
     private readonly Sweep path;
     private readonly double startBeat, durationBeats;
-    private readonly float span;
+    private readonly Sweep.Rail rail;
+    private readonly float headY;
+    public bool Full => rail.Full;
     private readonly Box fill = new()
     {
         Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 28, Colour = Color4.Aquamarine
@@ -251,11 +256,32 @@ public partial class HoldBar : Container
         this.path = path;
         startBeat = path.BeatAt(note.StartTime);
         durationBeats = path.BeatAt(note.EndTime) - startBeat;
-        span = path.HoldSpan(note.StartTime, note.EndTime);
+        rail = path.HoldRail(note.StartTime, note.EndTime);
+        headY = path.At(note.StartTime);
         Anchor = Anchor.Centre;
         Origin = Anchor.TopCentre;
-        Width = 36;
-        Rotation = span < 0 ? 180 : 0;
+        Width = Full ? 46 : 36;
+        Rotation = rail.End < rail.Start ? 180 : 0;
+        if (Full)
+        {
+            fill.Width = 36;
+            fill.Colour = Colour4.FromHex("FFF4AD");
+            fill.Alpha = .85f;
+            var stripes = new Container
+            {
+                Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
+                RelativeSizeAxes = Axes.Y, Width = 36, Masking = true
+            };
+            stripes.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("754320") });
+            for (int i = -2; i <= 38; i++)
+                stripes.Add(new Box
+                {
+                    Anchor = Anchor.TopCentre, Origin = Anchor.Centre, RelativePositionAxes = Axes.Y,
+                    Y = i / 36f, Rotation = -50, Size = new Vector2(68, 5), Colour = Colour4.FromHex("FFD451")
+                });
+            Children = [new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("FFF6CE") }, stripes, fill];
+            return;
+        }
         Children =
         [
             new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("DAC9FF") },
@@ -268,7 +294,8 @@ public partial class HoldBar : Container
 
     public void SetProgress(float fieldHeight, double time)
     {
-        Height = Math.Abs(span) * fieldHeight;
+        Y = (rail.Start - headY) * fieldHeight;
+        Height = rail.Length * fieldHeight;
         fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
     }
 }

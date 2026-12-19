@@ -42,29 +42,31 @@ public sealed class Sweep
 
     public float At(double ms) => Margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
 
-    // Unfold the sweep at turnarounds. Subtracting the two Y positions would
-    // make a hold that ends at its starting height disappear.
-    public float HoldSpan(double start, double end)
+    public readonly record struct Rail(float Start, float End, bool Full)
     {
-        float length = travel * (float)((BeatAt(end) - BeatAt(start)) / beatsPerSweep);
-        float y = At(start);
-        bool down = phase(start) < .5;
-        float room = down ? 1 - y : y;
-        if (length > room && room < .5f)
-        {
-            down = !down;
-            room = 1 - room;
-        }
-        return Math.Min(length, room) * (down ? 1 : -1);
+        public float Length => Math.Abs(End - Start);
+    }
+
+    public Rail HoldRail(double start, double end)
+    {
+        if (end <= start) return new Rail(At(start), At(start), false);
+        // Legacy beatmaps round timestamps to milliseconds. Include exact starts
+        // and ends as well as any reversal inside the hold.
+        double firstTurn = Math.Ceiling(BeatAt(start - .5) / beatsPerSweep);
+        if (firstTurn > BeatAt(end + .5) / beatsPerSweep)
+            return new Rail(At(start), At(end), false);
+
+        bool down = phase(start + .5) < .5;
+        return down ? new Rail(Margin, 1 - Margin, true) : new Rail(1 - Margin, Margin, true);
     }
 }
 
 public class Pulse : HitObject, IHasDuration
 {
     public float Lane, Height;
+    public float Diameter = NoteLayout.NormalDiameter;
     public float Clearance = float.PositiveInfinity;
-    public float MaxDiameter(float width, float height) =>
-        Clearance * .94f * Math.Min(width / NoteLayout.Width, height / NoteLayout.Height);
+    public float RingDiameter => Math.Max(Diameter, Clearance * .94f);
     public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
@@ -113,22 +115,34 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         };
     }
 
+    // Only simultaneous starts share the four-note limit. An earlier hold
+    // can continue through a chord without removing any of its notes.
+    public static void LimitChords(List<Pulse> notes)
+    {
+        double last = double.NaN;
+        int count = 0;
+        notes.RemoveAll(note =>
+        {
+            if (note.StartTime != last)
+            {
+                last = note.StartTime;
+                count = 0;
+            }
+            return ++count > 4;
+        });
+    }
+
     protected override Beatmap<Pulse> ConvertBeatmap(IBeatmap original, CancellationToken token)
     {
         var chart = base.ConvertBeatmap(original, token);
         var sweep = new Sweep(original.ControlPointInfo);
-        var ends = new List<double>(4);
         var notes = chart.HitObjects;
-        // Keep earlier columns first. Reserve a key until each long note ends.
-        notes.RemoveAll(n =>
+        LimitChords(notes);
+        foreach (var note in notes)
         {
             token.ThrowIfCancellationRequested();
-            ends.RemoveAll(t => t < n.StartTime);
-            if (ends.Count == 4) return true;
-            ends.Add(n.EndTime);
-            n.Height = sweep.At(n.StartTime);
-            return false;
-        });
+            note.Height = sweep.At(note.StartTime);
+        }
         int run = 0;
         for (int i = 0; i < notes.Count; i++)
         {
