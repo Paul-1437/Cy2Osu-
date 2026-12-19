@@ -7,7 +7,9 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Game.Graphics.Sprites;
+using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.Osu.Skinning.Argon;
 using osu.Game.Rulesets.UI;
 using osu.Game.Rulesets.Scoring;
 using osuTK;
@@ -36,8 +38,32 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     [BackgroundDependencyLoader]
     private void load()
     {
-        AddRangeInternal([top, bottom, line, HitObjectContainer, pointer, label]);
+        // As in osu!standard, the explosion is behind the notes and the text is above them.
+        var effects = new JudgementContainer<Cy2Judgement> { RelativeSizeAxes = Axes.Both };
+        var text = new Container { RelativeSizeAxes = Axes.Both };
+        var pool = new JudgementPooler<Cy2Judgement>(
+            [HitResult.Perfect, HitResult.Good, HitResult.Meh, HitResult.Miss],
+            j => text.Add(j.ProxiedAboveHitObjectsContent));
+        AddRangeInternal([top, bottom, line, effects, HitObjectContainer, text, pointer, label, pool]);
+        NewResult += (target, result) =>
+        {
+            if (!DisplayJudgements.Value || !target.DisplayResult || target is not Target note) return;
+            var judgement = pool.Get(result.Type, j =>
+            {
+                j.Apply(result, target);
+                j.Position = target.Position;
+                j.Scale = new Vector2(note.DisplayDiameter / j.Width);
+            });
+            if (judgement == null) return;
+            effects.Add(judgement);
+            text.ChangeChildDepth(judgement.ProxiedAboveHitObjectsContent, -(float)result.TimeAbsolute);
+        };
         updateLabel();
+    }
+
+    private sealed partial class Cy2Judgement : DrawableJudgement
+    {
+        protected override Drawable CreateDefaultJudgement(HitResult result) => new ArgonJudgementPiece(result);
     }
 
     private void updateLabel() => label.Text = new[] { "SCAN", "GUIDED", "AIM" }[mode] + "   ·   SPACE to switch";
@@ -85,16 +111,18 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     private static readonly Colour4 downward = Colour4.FromHex("43877E");
     private Colour4 directionColour;
     private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
-    private float hitRadius => HitObject.Diameter * viewportFit / 2;
+    internal float DisplayDiameter => HitObject.Diameter * viewportFit;
+    private float hitRadius => DisplayDiameter / 2;
     [Resolved] private Field Field { get; set; }
     private Button? held;
+    private double pressedAt;
     internal bool IsHolding => held.HasValue && !Judged;
-    private readonly Circle rim = new() { RelativeSizeAxes = Axes.Both };
+    private readonly Circle rim = new() { RelativeSizeAxes = Axes.Both, Colour = Colour4.White };
     private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly CircularProgress ring = new()
     {
-        Anchor = Anchor.Centre, Origin = Anchor.Centre, Progress = 1
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, Progress = 1, Colour = Colour4.White
     };
     private readonly Container head = new()
     {
@@ -102,11 +130,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     };
     private HoldBar bar;
     private CircularProgress holdProgress;
-    private readonly OsuSpriteText grade = new()
-    {
-        Anchor = Anchor.Centre, Origin = Anchor.Centre, Alpha = 0,
-        Font = FontUsage.Default.With(size: 24), Shadow = true
-    };
     private readonly OsuSpriteText timing = new()
     {
         Anchor = Anchor.Centre, Origin = Anchor.TopCentre, Alpha = 0,
@@ -123,7 +146,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
         // Use the note's beat so upcoming notes keep their colour through a reversal.
         directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
-        ring.Colour = directionColour;
         head.Children = [rim, core];
         AddInternal(ring);
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
@@ -133,14 +155,14 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
-                RelativeSizeAxes = Axes.Both, Size = new Vector2(.97f),
-                InnerRadius = .15f, Colour = Colour4.FromHex("FFF7BD")
+                // Keep progress visible inside the gold centre, clear of the white rim.
+                RelativeSizeAxes = Axes.Both, Size = new Vector2(.72f),
+                InnerRadius = .18f, Colour = Colour4.White
             });
         }
         AddInternal(head);
         if (bar?.Full == false) AddInternal(bar);
         AddInternal(count);
-        AddInternal(grade);
         AddInternal(timing);
     }
 
@@ -163,21 +185,29 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         double offset = Time.Current - HitObject.StartTime;
         pressGrade = HitObject.HitWindows.ResultFor(offset);
         showTiming(offset);
-        if (HitObject.Duration > 0) held = key;
+        if (HitObject.Duration > 0)
+        {
+            pressedAt = Math.Max(Time.Current, HitObject.StartTime);
+            held = key;
+        }
         else ApplyResult(pressGrade);
     }
 
     private void showTiming(double offset)
     {
+        if (bar != null && offset == 0) return;
         int ms = (int)Math.Round(offset);
-        var (text, colour) = ms switch
+        if (bar == null && Math.Abs(ms) <= 15)
         {
-            < -15 => ($"Early  {-ms} ms", Color4.LightSkyBlue),
-            > 15 => ($"Late  {ms} ms", Color4.Orange),
-            _ => ("On time", Color4.Aquamarine)
-        };
-        timing.Text = text;
-        timing.Colour = colour;
+            timing.Text = "On time";
+            timing.Colour = Color4.Aquamarine;
+        }
+        else
+        {
+            string side = offset < 0 ? "Early" : "Late";
+            timing.Text = bar != null ? side : $"{side}  {Math.Abs(ms)} ms";
+            timing.Colour = offset < 0 ? Color4.LightSkyBlue : Color4.Orange;
+        }
         timing.Y = bar == null ? 13 : -30;
         timing.FadeIn().Delay(210).FadeOut(150);
     }
@@ -185,9 +215,18 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     public void Release(Button key)
     {
         if (Judged || held != key) return;
-        if (Time.Current >= HitObject.EndTime - 65) ApplyResult(pressGrade);
-        else ApplyMinResult();
+        double now = Time.Current;
+        updateHold(now);
+        ApplyResult(now >= HitObject.EndTime ? pressGrade : EarlyReleaseGrade(pressGrade, (now - pressedAt) / HitObject.Duration));
         held = null;
+    }
+
+    // A partial hold can lower the initial timing grade, never improve it.
+    public static HitResult EarlyReleaseGrade(HitResult press, double fractionHeld)
+    {
+        if (fractionHeld <= .5 || press == HitResult.Miss) return HitResult.Miss;
+        if (fractionHeld < .9) return HitResult.Meh;
+        return press == HitResult.Perfect ? HitResult.Good : press;
     }
 
     protected override void CheckForResult(bool userTriggered, double timeOffset)
@@ -195,7 +234,11 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         double now = Time.Current;
         if (held != null)
         {
-            if (now >= HitObject.EndTime) ApplyResult(pressGrade);
+            if (now >= HitObject.EndTime)
+            {
+                updateHold(HitObject.EndTime);
+                ApplyResult(pressGrade);
+            }
         }
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + HitObject.HitRadiusMs
                  && Math.Abs(Field.Mouse.X - Position.X) <= hitRadius) ApplyMaxResult();
@@ -208,7 +251,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
         float fit = viewportFit;
         float limit = HitObject.RingDiameter * fit;
-        grade.Scale = timing.Scale = count.Scale = new Vector2(fit);
+        timing.Scale = count.Scale = new Vector2(fit);
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
         count.Alpha = traceable ? 0 : Field.Aim;
@@ -227,7 +270,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         bool showRing = (traceable && bar != null) || (progress < 1 && !held.HasValue);
         ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
         if (bar != null) bar.Scale = new Vector2(fit, 1);
-        rim.Colour = bar != null || chain ? directionColour : Colour4.White;
         core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
             chain ? Color4.Gold : bar != null ? Color4.MediumPurple : directionColour;
         Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
@@ -248,26 +290,15 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         {
             held = null;
             pressGrade = HitResult.None;
-            grade.Alpha = timing.Alpha = 0;
+            timing.Alpha = 0;
             head.Alpha = traceable ? 0 : 1;
             if (bar != null) bar.Alpha = 1;
             return;
         }
         ring.Alpha = 0;
-        if (state == ArmedState.Hit) updateHold(HitObject.EndTime);
-        var (text, colour) = Result.Type switch
-        {
-            HitResult.Perfect => ("Perfect", Color4.Gold),
-            HitResult.Good => ("Good", Color4.Aquamarine),
-            HitResult.Meh => ("Meh", Color4.LightSkyBlue),
-            _ => ("Miss", Color4.Salmon)
-        };
-        grade.Text = text;
-        grade.Colour = colour;
         head.FadeOut(80);
         count.FadeOut(40);
         bar?.FadeOut(100);
-        grade.FadeInFromZero(45);
         this.Delay(210).FadeOut(NoteLayout.Feedback - 210).Expire();
     }
 }

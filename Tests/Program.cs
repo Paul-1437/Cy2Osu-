@@ -4,12 +4,15 @@ using osu.Game.IO;
 using osu.Game.Rulesets.Cy2Osu;
 using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
+using osu.Game.Rulesets.Judgements;
+using osu.Game.Rulesets.Osu.Skinning.Argon;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.States;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
@@ -29,6 +32,12 @@ var timing = new ControlPointInfo();
 timing.Add(0, new TimingControlPoint { BeatLength = 500 });
 timing.Add(1000, new TimingControlPoint { BeatLength = 250 });
 var sweep = new Sweep(timing);
+Check(Target.EarlyReleaseGrade(HitResult.Perfect, .5) == HitResult.Miss &&
+      Target.EarlyReleaseGrade(HitResult.Perfect, .501) == HitResult.Meh &&
+      Target.EarlyReleaseGrade(HitResult.Perfect, .899) == HitResult.Meh &&
+      Target.EarlyReleaseGrade(HitResult.Perfect, .9) == HitResult.Good &&
+      Target.EarlyReleaseGrade(HitResult.Perfect, .999) == HitResult.Good, "Partial hold thresholds");
+Check(Target.EarlyReleaseGrade(HitResult.Meh, .95) == HitResult.Meh, "Early release cannot improve the press");
 Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) < .001
     && Math.Abs(sweep.At(2500) - .08f) < .001, "Tempo continuity");
 Check(!sweep.IsMovingDown(-1) && sweep.IsMovingDown(0) && sweep.IsMovingDown(1499) &&
@@ -489,6 +498,17 @@ partial class TestField() : Field(new Sweep(new()))
 {
     public Box Line => InternalChildren.OfType<Box>().Single();
     public SweepBoundary[] Limits => InternalChildren.OfType<SweepBoundary>().ToArray();
+    public void CheckJudgement(TestTarget target, HitResult expected)
+    {
+        var effect = this.ChildrenOfType<DrawableJudgement>().Single(j => j.JudgedHitObject == target.HitObject);
+        var piece = effect.ChildrenOfType<ArgonJudgementPiece>().Single();
+        var text = piece.ChildrenOfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
+        if (effect.Result.Type != expected || !effect.IsAlive || piece.Alpha <= 0 ||
+            text.Text.ToString() != expected.ToString().ToUpperInvariant() || text.Alpha <= 0 ||
+            (effect.Position - target.Position).Length > .01f || !float.IsFinite(effect.Scale.X) ||
+            effect.Scale.X <= 0 || effect.ProxiedAboveHitObjectsContent.Parent == null)
+            throw new Exception($"Expected visible {expected} at {target.Position}, got {effect.Result.Type} at {effect.Position}");
+    }
 }
 
 partial class TestTarget(Pulse pulse) : Target(pulse)
@@ -498,9 +518,6 @@ partial class TestTarget(Pulse pulse) : Target(pulse)
     public Circle Core => this.ChildrenOfType<Circle>().Last();
     public float Diameter => DrawWidth * InternalChildren.Single(c => c.GetType() == typeof(Container)).Scale.X;
     public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.TopCentre).Text.ToString();
-    public string Grade => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.Centre).Text.ToString();
-    public bool GradeVisible => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>()
-        .Any(t => t.Anchor == Anchor.Centre && t.Origin == Anchor.Centre && t.Alpha > 0 && Alpha > 0);
     public double? Progress => InternalChildren.Single(c => c.GetType() == typeof(Container)) is Container head
         ? head.Children.OfType<CircularProgress>().SingleOrDefault()?.Progress : null;
     public double Approach => InitialLifetimeOffset;
@@ -514,9 +531,44 @@ partial class TestBindings() : KeyBindingContainer<Button>(SimultaneousBindingMo
 
 partial class Smoke : osu.Framework.Game
 {
+    [osu.Framework.Allocation.Cached] private readonly osu.Game.Graphics.OsuColour colours = new();
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Configuration.IGameplaySettings))] private readonly osu.Game.Configuration.IGameplaySettings settings = new Settings();
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Skinning.ISkinSource))] private readonly osu.Game.Skinning.ISkinSource skin = new osu.Game.Skinning.SkinProvidingContainer(new osu.Game.Skinning.ArgonSkin(null));
     private TestField field;
+
+    private void checkPartialHolds(double start)
+    {
+        var holds = new TestField();
+        Add(holds);
+        void schedule(float lane, int duration, int offset, double fraction, HitResult grade)
+        {
+            var note = new Pulse { StartTime = start, Duration = duration, Lane = lane, Height = holds.Path.At(start) };
+            note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            var target = new TestTarget(note);
+            holds.Add(target);
+            double delay = start - Time.Current;
+            Scheduler.AddDelayed(() =>
+            {
+                target.Press(Button.One);
+                if (target.Feedback != (offset < 0 ? "Early" : "Late"))
+                    throw new Exception($"Hold press should only show timing direction, got '{target.Feedback}'");
+            }, delay + offset);
+            Scheduler.AddDelayed(() => target.Release(Button.One), delay + duration * fraction);
+            Scheduler.AddDelayed(() =>
+            {
+                holds.CheckJudgement(target, grade);
+                if (target.Bar.Full != (duration == 2400) ||
+                    (target.Progress ?? target.Bar.FilledHeight / target.Bar.Height) >= 1)
+                    throw new Exception("Partial hold should keep its actual progress when released");
+                Console.WriteLine($"PASS {duration} ms hold at {fraction:P0}, {target.Feedback}, {grade}");
+            }, delay + duration * fraction + 80);
+        }
+        schedule(.2f, 500, -20, .65, HitResult.Meh);
+        schedule(.4f, 500, 15, .96, HitResult.Good);
+        schedule(.6f, 2400, 15, .65, HitResult.Meh);
+        schedule(.8f, 2400, -20, .96, HitResult.Good);
+    }
+
     protected override void LoadComplete()
     {
         base.LoadComplete();
@@ -537,6 +589,7 @@ partial class Smoke : osu.Framework.Game
         Add(keyboard);
         keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
+        checkPartialHolds(start + 50);
         var chart = new Beatmap<Pulse>();
         var tc = new Cy2Ruleset().CreateModFromAcronym("TC");
         var fl = new Cy2ModFlashlight();
@@ -630,12 +683,16 @@ partial class Smoke : osu.Framework.Game
                     Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - iconLine.DrawHeight) > .001f)
                     throw new Exception("Keep equal strokes, horizontal overhang and a clear gap on each side of the line");
             }
-            if (!a.Core.Colour.Equals(a.Ring.Colour) || !a.Core.Colour.Equals(outlined.ChildrenOfType<CircularProgress>().Single().Colour))
-                throw new Exception("Tap and Traceable ring should share the same sweep colour");
-            foreach (var special in new[] { gold, b, boundary })
-                if (!special.Rim.Colour.Equals(a.Ring.Colour) || special.Core.Colour.Equals(a.Core.Colour))
-                    throw new Exception("Chain and hold rims should show direction and keep their distinct cores");
-            Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.GetType() == typeof(Container));
+            if (!a.Core.Colour.Equals((ColourInfo)Colour4.FromHex("43877E")))
+                throw new Exception("Downward taps should be teal");
+            foreach (var note in new[] { a, gold, b, boundary })
+                if (!note.Rim.Colour.Equals((ColourInfo)Colour4.White) ||
+                    !note.Ring.Colour.Equals(note.Rim.Colour))
+                    throw new Exception("Every head and approach circle should have a white outline");
+            Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.Children.OfType<Circle>().Any());
+            var progressRing = headOf(boundary).Children.OfType<CircularProgress>().Single();
+            if (progressRing.Width >= boundary.Core.Width || !progressRing.Colour.Equals(boundary.Rim.Colour))
+                throw new Exception("Long hold progress must stay inside the gold centre and clear of the white rim");
             if (headOf(first).Alpha != 1) throw new Exception("First TC note should be fully visible");
             foreach (var target in new[] { outlined, shortHold, fullHold })
             {
@@ -669,6 +726,7 @@ partial class Smoke : osu.Framework.Game
             if (a.Ring.Width >= scanRing || a.Ring.Width <= a.Diameter)
                 throw new Exception("Scan outline should close on the growing note");
             if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
+            field.CheckJudgement(gold, gold.Result.Type);
             if (!gold.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
                 throw new Exception($"Early timing: {gold.Feedback}, offset {gold.Result.TimeOffset}");
         }, 240);
@@ -688,8 +746,8 @@ partial class Smoke : osu.Framework.Game
         }, 350);
         Scheduler.AddDelayed(() =>
         {
-            if (a.Grade != "Perfect" || c.Grade != "Miss" || !a.GradeVisible || !c.GradeVisible)
-                throw new Exception($"Chord results {a.Grade} {c.Grade}");
+            field.CheckJudgement(a, HitResult.Perfect);
+            field.CheckJudgement(c, HitResult.Miss);
             if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
             press(Button.ChangeMode);
             release(Button.ChangeMode);
@@ -703,6 +761,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Purple hold lost its column");
+            field.CheckJudgement(b, HitResult.Perfect);
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
             if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
                 throw new Exception("Guided approach outline and active hold");
@@ -727,7 +786,7 @@ partial class Smoke : osu.Framework.Game
         }, 1290);
         Scheduler.AddDelayed(() =>
         {
-            if (tap.Grade != "Good" || tap.Result.Type != HitResult.Good) throw new Exception($"Late grade {tap.Grade} {tap.Result.Type}");
+            field.CheckJudgement(tap, HitResult.Good);
             if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
             if (!tap.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
                 throw new Exception($"Late timing: {tap.Feedback}, offset {tap.Result.TimeOffset}");
@@ -738,18 +797,18 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() => keyboard.Key(Key.A), 1470);
         Scheduler.AddDelayed(() =>
         {
-            if (!edgeTap.GradeVisible || edgeTap.Grade != "Meh" || edgeTap.Result.Type != HitResult.Meh)
-                throw new Exception($"Expected Meh on late tap, got {edgeTap.Grade} at {edgeTap.Result.TimeOffset}");
-            Console.WriteLine("PASS local Perfect, Good, Meh and Miss indicators");
+            field.CheckJudgement(edgeTap, HitResult.Meh);
+            Console.WriteLine("PASS native Argon Perfect, Good, Meh and Miss judgements");
             if (!sustained.IsHit) throw new Exception("Hold did not finish across mode switches");
             Console.WriteLine("PASS fixed positions and duration bars across all modes");
         }, 1630);
         Scheduler.AddDelayed(() =>
         {
-            if (forgiving.Core.Colour.Equals(boundary.Rim.Colour) || !forgiving.Core.Colour.Equals(forgiving.Ring.Colour) ||
-                !forgiving.Core.Colour.Equals(upwardTrace.ChildrenOfType<CircularProgress>().Single().Colour))
-                throw new Exception("Next sweep should already be distinguishable before the line turns");
-            Console.WriteLine("PASS direction colours for taps, links, holds and Traceable across reversals");
+            if (!forgiving.Core.Colour.Equals((ColourInfo)Colour4.FromHex("366F9D")) ||
+                !forgiving.Ring.Colour.Equals(boundary.Rim.Colour) ||
+                !forgiving.Ring.Colour.Equals(upwardTrace.ChildrenOfType<CircularProgress>().Single().Colour))
+                throw new Exception("Upward tap should be blue with white outlines across reversals");
+            Console.WriteLine("PASS blue and teal taps, white outlines for taps, links, holds and Traceable");
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
         }, 1900);
@@ -764,6 +823,7 @@ partial class Smoke : osu.Framework.Game
         {
             if (!boundary.IsHit || boundary.Progress != 1 || boundary.Bar.FilledHeight != 0)
                 throw new Exception("Yellow hold should complete the circle");
+            field.CheckJudgement(boundary, HitResult.Perfect);
             keyboard.ReleaseKey(Key.P);
             Console.WriteLine("PASS normal and HR timing, purple column, yellow ring at 0%, 50% and 100%");
             Exit();

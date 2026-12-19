@@ -12,7 +12,7 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-**Cyan means the judgement line will be moving up. Coral means it will be moving down.** Tap centres and approach circles show the direction at the note's start. A note right at a reversal uses the new direction. Chain links and holds show direction on their rims so you can still recognise their gold and purple centres.
+**Blue tap centres mean the judgement line will be moving up. Teal means it will be moving down.** A tap right at a reversal uses the new direction. All note outlines and approach circles are white. Chain links and holds keep their gold or purple centres.
 
 The approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
 
@@ -91,9 +91,17 @@ Changing playback speed or adding extra lives beyond the default updates the mul
 
 Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
 
-Each note shows its own result. By default, a press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh**. A note left unplayed shows **Miss**. The timing text shows **Early** in blue or **Late** in orange with the difference in milliseconds. Presses within 15 ms show **On time**.
+Each note uses lazer's judgement effects, with osu!standard's Argon animations by default. A press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh** at the default difficulty. A note left unplayed shows **Miss**. Taps show **Early** in blue or **Late** in orange with the difference in milliseconds. Taps within 15 ms show **On time**.
 
-For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
+For both purple and gold holds, the first press shows only **Early** or **Late**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
+
+| Portion held before an early release | Best possible grade |
+| --- | --- |
+| 50% or less | Miss |
+| More than 50% but less than 90% | Meh |
+| 90% or more | Good |
+
+Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
 For a purple hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
 
