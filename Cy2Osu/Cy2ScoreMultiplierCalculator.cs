@@ -1,5 +1,6 @@
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Osu;
+using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Scoring;
 
 namespace osu.Game.Rulesets.Cy2Osu;
@@ -18,6 +19,8 @@ public sealed class Cy2ScoreMultiplierCalculator : ScoreMultiplierCalculator
         Single<Cy2ModHalfTime>(multiplier);
         Single<Cy2ModHardRock>(multiplier);
         Single<Cy2ModDoubleTime>(multiplier);
+        Single<OsuModTraceable>(multiplier);
+        Single<Cy2ModFlashlight>(multiplier);
         Single<Cy2ModAutoplay>(multiplier);
 
         double multiplier(Mod mod)

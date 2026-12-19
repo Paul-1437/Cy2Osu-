@@ -31,6 +31,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     public Vector2 Mouse => ToLocalSpace(GetContainingInputManager().CurrentState.Mouse.Position);
     public bool CatchChains => mode == 0;
     private IEnumerable<Target> active => HitObjectContainer.AliveObjects.OfType<Target>();
+    internal bool IsHolding => active.Any(t => t.IsHolding);
 
     [BackgroundDependencyLoader]
     private void load()
@@ -78,12 +79,13 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     }
 }
 
-public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
+public partial class Target(Pulse note, bool traceable = false) : DrawableHitObject<Pulse>(note)
 {
     private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
     private float hitRadius => HitObject.Diameter * viewportFit / 2;
     [Resolved] private Field Field { get; set; }
     private Button? held;
+    internal bool IsHolding => held.HasValue && !Judged;
     private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly CircularProgress ring = new()
@@ -118,12 +120,14 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         var rim = new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White };
         head.Children = [rim, core];
         AddInternal(ring);
-        if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject);
+        if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
+        if (traceable)
+            ring.Colour = bar?.Colour ?? Colour4.White;
         if (bar?.Full == true)
         {
             AddInternal(bar);
             rim.Colour = Colour4.FromHex("442D1C");
-            head.Add(holdProgress = new CircularProgress
+            if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
                 RelativeSizeAxes = Axes.Both, Size = new Vector2(.97f),
@@ -204,7 +208,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         grade.Scale = timing.Scale = count.Scale = new Vector2(fit);
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
-        count.Alpha = Field.Aim;
+        count.Alpha = traceable ? 0 : Field.Aim;
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
@@ -213,9 +217,12 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         // Shrink from the available clearance for the whole approach, even near an edge.
         float finalDiameter = headScale * Width;
         float initialDiameter = Math.Min(finalDiameter * 2.25f, limit);
+        // Without a growing note inside it, even a crowded ring needs room to close.
+        if (traceable) finalDiameter = Math.Min(finalDiameter, initialDiameter * .65f);
         ring.Size = new Vector2(finalDiameter + (initialDiameter - finalDiameter) * (1 - progress));
         ring.InnerRadius = 5.2f * fit / Math.Max(1, ring.Width);
-        ring.Alpha = progress >= 1 || held.HasValue ? 0 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
+        bool showRing = (traceable && bar != null) || (progress < 1 && !held.HasValue);
+        ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
         if (bar != null) bar.Scale = new Vector2(fit, 1);
         core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
             chain ? Color4.Gold : bar != null ? Color4.MediumPurple : Color4.Teal;
@@ -238,7 +245,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
             held = null;
             pressGrade = HitResult.None;
             grade.Alpha = timing.Alpha = 0;
-            head.Alpha = 1;
+            head.Alpha = traceable ? 0 : 1;
             if (bar != null) bar.Alpha = 1;
             return;
         }
@@ -272,7 +279,7 @@ public partial class HoldBar : Container
     private readonly Box fill;
     public float FilledHeight => fill?.Height ?? 0;
 
-    public HoldBar(Sweep path, Pulse note)
+    public HoldBar(Sweep path, Pulse note, bool outlineOnly = false)
     {
         this.path = path;
         startBeat = path.BeatAt(note.StartTime);
@@ -283,6 +290,18 @@ public partial class HoldBar : Container
         Origin = Anchor.TopCentre;
         Width = Full ? 46 : 36;
         Rotation = rail.End < rail.Start ? 180 : 0;
+        if (outlineOnly)
+        {
+            Colour = Colour4.FromHex(Full ? "FFD451" : "DAC9FF");
+            Children =
+            [
+                new Box { RelativeSizeAxes = Axes.Y, Width = 3 },
+                new Box { RelativeSizeAxes = Axes.Y, Width = 3, X = Width - 3 },
+                new Box { RelativeSizeAxes = Axes.X, Height = 3 },
+                new Box { RelativeSizeAxes = Axes.X, Height = 3, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft }
+            ];
+            return;
+        }
         if (Full)
         {
             var stripes = new Container

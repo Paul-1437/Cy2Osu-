@@ -47,6 +47,15 @@ Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings 
 
 Leave a setting off to keep its usual behaviour. For example, if you only change HP, notes still appear 850 ms before the beat and keep their normal timing windows.
 
+## Visibility mods
+
+Open **Mods → Difficulty Increase** to select either or both mods.
+
+- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Purple and gold holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
+- **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
+
+These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
+
 ## Star ratings
 
 Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
@@ -62,6 +71,9 @@ Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults 
 | Half Time at 0.75× speed | 0.55× |
 | Hard Rock | 1.09× |
 | Double Time at 1.50× speed | 1.23× |
+| Traceable | 1.02× |
+| Flashlight | 1.20× |
+| Traceable with default Flashlight | 1.224× |
 | Difficulty Adjust with no changes | 1.00× |
 | Autoplay | 1.00× |
 
@@ -117,5 +129,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 
 ## References
+
+Cy2Osu! uses lazer's [Traceable mod](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModTraceable.cs) and [Flashlight overlay](https://github.com/ppy/osu/blob/master/osu.Game/Rulesets/Mods/ModFlashlight.cs). The cursor movement and dimming follow [osu!standard's Flashlight](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModFlashlight.cs) with holds in place of slider tracking.
 
 The [osu! wiki on game modes](https://osu.ppy.sh/wiki/en/Game_mode) describes desktop rulesets. See [converts](https://osu.ppy.sh/wiki/en/Beatmap/Converts) for native conversion behaviour and [ppy/osu](https://github.com/ppy/osu) for the ruleset templates and API.

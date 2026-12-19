@@ -11,17 +11,19 @@ public sealed partial class Cy2Icon : CompositeDrawable
 {
     public Cy2Icon()
     {
+        // Lazer's ConstrainedIconContainer scales the intrinsic draw size to its slot.
+        Size = new Vector2(32);
         InternalChild = new Container
         {
             Anchor = Anchor.Centre, Origin = Anchor.Centre,
             RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit,
             Children =
             [
-                arc(-83), arc(97),
+                arc(-80), arc(100),
                 new CircularContainer
                 {
                     Anchor = Anchor.Centre, Origin = Anchor.Centre, Masking = true,
-                    RelativeSizeAxes = Axes.Both, Size = new Vector2(1, .048f),
+                    RelativeSizeAxes = Axes.Both, Size = new Vector2(1, .06f),
                     Child = new Box { RelativeSizeAxes = Axes.Both }
                 }
             ]
@@ -32,6 +34,6 @@ public sealed partial class Cy2Icon : CompositeDrawable
     {
         Anchor = Anchor.Centre, Origin = Anchor.Centre,
         RelativeSizeAxes = Axes.Both, Size = new Vector2(.86f),
-        Rotation = rotation, Progress = 166d / 360, InnerRadius = .11f
+        Rotation = rotation, Progress = 160d / 360, InnerRadius = .14f
     };
 }

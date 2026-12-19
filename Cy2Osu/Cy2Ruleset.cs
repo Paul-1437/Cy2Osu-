@@ -6,6 +6,7 @@ using osu.Game.Input.Bindings;
 using osu.Game.Rulesets.Difficulty;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osuTK;
@@ -29,7 +30,7 @@ public class Cy2Ruleset : Ruleset
         ModType.Conversion => [new Cy2ModDifficultyAdjust()],
         ModType.Automation => [new Cy2ModAutoplay()],
         ModType.DifficultyReduction => [new Cy2ModEasy(), new Cy2ModNoFail(), new Cy2ModHalfTime()],
-        ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime()],
+        ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime(), new OsuModTraceable(), new Cy2ModFlashlight()],
         _ => []
     };
     public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
@@ -99,7 +100,10 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
     protected override osu.Game.Input.Handlers.ReplayInputHandler CreateReplayInputHandler(osu.Game.Replays.Replay replay)
         => new AutoInput(replay, x => new Vector2(x * Playfield.DrawWidth, Playfield.DrawHeight * .5f));
     protected override Playfield CreatePlayfield() => new Field(new Sweep(Beatmap.ControlPointInfo));
-    public override DrawableHitObject<Pulse> CreateDrawableRepresentation(Pulse h) => new Target(h);
+    private readonly bool traceable = mods?.Any(m => m is ModTraceable) == true;
+
+    public override DrawableHitObject<Pulse> CreateDrawableRepresentation(Pulse h) =>
+        new Target(h, traceable && h != Beatmap.HitObjects.FirstOrDefault());
     protected override PassThroughInputManager CreateInputManager() => new Controls(Ruleset.RulesetInfo);
 
     private partial class Frame : PlayfieldAdjustmentContainer

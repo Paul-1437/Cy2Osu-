@@ -164,6 +164,39 @@ foreach (var rate in Enumerable.Range(50, 151))
     }
 }
 Console.WriteLine($"PASS {combinations} osu!standard score comparisons");
+var trace = rules.CreateModFromAcronym("TC");
+var light = (Cy2ModFlashlight)rules.CreateModFromAcronym("FL");
+var standardLight = (osu.Game.Rulesets.Osu.Mods.OsuModFlashlight)osuStandard.CreateModFromAcronym("FL");
+var standardTrace = osuStandard.CreateModFromAcronym("TC");
+Check(trace.Type == ModType.DifficultyIncrease && light.Type == ModType.DifficultyIncrease &&
+    actual.CalculateFor([trace]) == expected.CalculateFor([standardTrace]) &&
+    actual.CalculateFor([light]) == expected.CalculateFor([standardLight]), "TC and FL defaults");
+foreach (var size in new[] { .5f, 1, 1.6f, 2 })
+foreach (var combo in new[] { false, true })
+foreach (var delay in new[] { 120, 360, 1200 })
+{
+    light.SizeMultiplier.Value = standardLight.SizeMultiplier.Value = size;
+    light.ComboBasedSize.Value = standardLight.ComboBasedSize.Value = combo;
+    light.FollowDelay.Value = standardLight.FollowDelay.Value = delay;
+    var copy = (Cy2ModFlashlight)light.DeepClone();
+    Check(copy.SizeMultiplier.Value == size && copy.ComboBasedSize.Value == combo &&
+        copy.FollowDelay.Value == delay, "Flashlight settings round trip");
+    Check(Math.Abs(actual.CalculateFor([trace, copy]) - expected.CalculateFor([standardTrace, standardLight])) < 1e-9,
+        "Traceable with customised Flashlight multiplier");
+}
+light.ResetSettingsToDefaults();
+using (var stage = new Stage(rules, new Beatmap<Pulse>(), [light]))
+{
+    light.ApplyToDrawableRuleset(stage);
+    var overlay = stage.Overlays.ChildrenOfType<ModFlashlight<Pulse>.Flashlight>().Single();
+    foreach (int combo in new[] { 0, 100, 200, 0 })
+    {
+        overlay.Combo.Value = combo;
+        Check(overlay.GetSize() == standardLight.DefaultFlashlightSize * (combo >= 200 ? .625f : combo >= 100 ? .8125f : 1),
+            "Flashlight combo size");
+    }
+}
+Console.WriteLine("PASS TC and FL settings, scoring, native flashlight overlay and combo size");
 var noFail = (ModNoFail)rules.CreateModFromAcronym("NF");
 Check(!noFail.PerformFail() && !noFail.RestartOnFail, "No Fail must allow play to continue");
 var half = (ModHalfTime)rules.CreateModFromAcronym("HT");
@@ -451,13 +484,53 @@ partial class Smoke : osu.Framework.Game
     protected override void LoadComplete()
     {
         base.LoadComplete();
+        Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
         var icon = new Cy2Ruleset().CreateIcon();
-        icon.Size = new osuTK.Vector2(40, 32);
-        Add(icon);
+        var slot = new osu.Game.Graphics.Containers.ConstrainedIconContainer
+        {
+            Size = new osuTK.Vector2(28, 22), Icon = icon
+        };
+        Add(slot);
         var keyboard = new ManualInputManager();
         Add(keyboard);
         keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
+        var chart = new Beatmap<Pulse>();
+        var tc = new Cy2Ruleset().CreateModFromAcronym("TC");
+        var fl = new Cy2ModFlashlight();
+        var traceStage = new Stage(new Cy2Ruleset(), chart, [tc, fl]);
+        var traceField = (Field)traceStage.Playfield;
+        fl.ApplyToDrawableRuleset(traceStage);
+        var spotlight = traceStage.Overlays.ChildrenOfType<ModFlashlight<Pulse>.Flashlight>().Single();
+        Add(traceField);
+        Add(traceStage.Overlays);
+        Target traceNote(int offset, int duration)
+        {
+            var n = new Pulse { StartTime = start + offset, Duration = duration, Lane = .5f,
+                Height = traceField.Path.At(start + offset), Clearance = 136 };
+            n.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            chart.HitObjects.Add(n);
+            var target = (Target)traceStage.CreateDrawableRepresentation(n);
+            traceField.Add(target);
+            return target;
+        }
+        var first = traceNote(0, 0);
+        var outlined = traceNote(50, 0);
+        var shortHold = traceNote(100, 400);
+        var fullHold = traceNote(150, 2600);
+        Scheduler.AddDelayed(() => shortHold.Press(Button.One), 450);
+        Scheduler.AddDelayed(() =>
+        {
+            if (spotlight.FlashlightDim != .8f || shortHold.ChildrenOfType<CircularProgress>().Single().Alpha == 0)
+                throw new Exception("Expected a dimmed flashlight and a visible TC hold outline");
+            spotlight.Combo.Value = 100;
+        }, 550);
+        Scheduler.AddDelayed(() =>
+        {
+            if (spotlight.FlashlightDim != 0 || !shortHold.IsHit)
+                throw new Exception("Expected flashlight to brighten on hold completion");
+            Console.WriteLine("PASS Flashlight dim during a Traceable hold and recovery on completion");
+        }, 950);
         TestTarget addNote(float lane, int length, int offset = 0, bool chain = false, bool hardRock = false, float? od = null)
         {
             var note = new Pulse { StartTime = start + offset, EndTime = start + offset + length,
@@ -497,9 +570,24 @@ partial class Smoke : osu.Framework.Game
             scanRing = a.Ring.Width;
             var arcs = icon.ChildrenOfType<CircularProgress>().ToArray();
             var stroke = icon.ChildrenOfType<CircularContainer>().Single();
+            float scaled = icon.DrawWidth * icon.Scale.X;
+            if (!float.IsFinite(scaled) || scaled < 20 || scaled > slot.DrawHeight + .01f)
+                throw new Exception($"Invalid toolbar icon size {scaled}");
             if (arcs.Length != 2 || arcs.Any(arc => arc.DrawWidth != arc.DrawHeight || arc.DrawWidth < 26) ||
                 stroke.DrawWidth <= arcs[0].DrawWidth || stroke.DrawHeight < 1)
                 throw new Exception("Mode icon should retain a round shape and a longer judgement line");
+            Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.GetType() == typeof(Container));
+            if (headOf(first).Alpha != 1) throw new Exception("First TC note should be fully visible");
+            foreach (var target in new[] { outlined, shortHold, fullHold })
+            {
+                if (headOf(target).Alpha != 0 || target.ChildrenOfType<CircularProgress>().Single().Alpha == 0)
+                    throw new Exception("TC must show only the ring and hold outlines");
+            }
+            var rails = traceField.ChildrenOfType<HoldBar>().ToArray();
+            if (rails.Length != 2 || rails.Count(rail => rail.Full) != 1 || rails.Any(rail =>
+                rail.Children.Count != 4 || rail.Children.Any(c => c.DrawWidth > 3 && c.DrawHeight > 3)))
+                throw new Exception("Expected hollow yellow and purple holds");
+            Console.WriteLine("PASS toolbar icon, first Traceable note, tap and both hold outlines");
             if (a.Ring.Alpha <= 0 || scanRing <= a.Diameter)
                 throw new Exception("Missing Scan approach outline");
             if (!boundary.Bar.Full || Math.Abs(boundary.Bar.DrawHeight - .84f * field.DrawHeight) > .1f
