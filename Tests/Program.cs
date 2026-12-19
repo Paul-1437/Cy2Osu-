@@ -7,6 +7,9 @@ using osu.Framework.Input.States;
 using osu.Game.Beatmaps.ControlPoints;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input.Bindings;
+using osu.Framework.Testing.Input;
+using osuTK.Input;
 
 static void Check(bool passed, string message)
 {
@@ -22,6 +25,13 @@ Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) <
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
+var bindings = rules.GetDefaultKeyBindings().ToDictionary(k => k.KeyCombination.Keys.Single(), k => (Button)k.Action);
+Check(bindings.Values.Distinct().Count() == bindings.Count, "Keys must be independent");
+foreach (var key in Enum.GetValues<InputKey>().Distinct().Where(k => k is >= InputKey.Keypad0 and <= InputKey.NonUSBackSlash))
+    Check(bindings.ContainsKey(key), $"Missing hit key {key}");
+Check(bindings[InputKey.Space] == Button.ChangeMode && !bindings.ContainsKey(InputKey.Escape)
+    && !bindings.ContainsKey(InputKey.Tab), "Reserved controls");
+Console.WriteLine($"PASS {bindings.Count - 1} independent hit keys");
 using (var stage = new Stage(rules, new Beatmap<Pulse>(), []))
 using (var frame = stage.CreatePlayfieldAdjustmentContainer())
     Check(frame.Width == 1 && frame.RelativeSizeAxes.HasFlag(Axes.X), "Full-width playfield");
@@ -56,6 +66,11 @@ partial class TestField() : Field(new Sweep(new()))
     public Box Line => InternalChildren.OfType<Box>().Single();
 }
 
+partial class TestBindings() : KeyBindingContainer<Button>(SimultaneousBindingMode.Unique)
+{
+    public override IEnumerable<IKeyBinding> DefaultKeyBindings => new Cy2Ruleset().GetDefaultKeyBindings();
+}
+
 partial class Smoke : osu.Framework.Game
 {
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Configuration.IGameplaySettings))] private readonly osu.Game.Configuration.IGameplaySettings settings = new Settings();
@@ -64,16 +79,20 @@ partial class Smoke : osu.Framework.Game
     protected override void LoadComplete()
     {
         base.LoadComplete();
-        Add(field = new TestField());
+        var keyboard = new ManualInputManager();
+        Add(keyboard);
+        keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
-        Target addNote(float lane, int length)
+        Target addNote(float lane, int length, int offset = 0, bool chain = false)
         {
-            var note = new Pulse { StartTime = start, EndTime = start + length, Lane = lane, Height = .5f };
+            var note = new Pulse { StartTime = start + offset, EndTime = start + offset + length,
+                Lane = lane, Height = .5f, Chain = chain };
             note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
             var target = new Target(note);
             field.Add(target);
             return target;
         }
+        var gold = addNote(.9f, 0, -180, true);
         var a = addNote(.25f, 0);
         var b = addNote(.50f, 400);
         var c = addNote(.75f, 400);
@@ -88,6 +107,11 @@ partial class Smoke : osu.Framework.Game
             if (line.DrawWidth != field.DrawWidth || line.DrawHeight != 3)
                 throw new Exception("Judgement line should span the field");
         }, 100);
+        Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 135);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
+        }, 240);
         Scheduler.AddDelayed(() =>
         {
             float hitDiameter = a.DrawWidth * a.Scale.X;
@@ -96,22 +120,26 @@ partial class Smoke : osu.Framework.Game
             press(Button.One);
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
-            press(Button.Two);
-            press(Button.Three);
-            release(Button.Three);
-            if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
-            press(Button.ChangeMode);
-            release(Button.ChangeMode);
+            keyboard.PressKey(Key.Number2);
+            keyboard.PressKey(Key.Right);
+            keyboard.ReleaseKey(Key.Right);
         }, 350);
         Scheduler.AddDelayed(() =>
         {
+            if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
+            press(Button.ChangeMode);
+            release(Button.ChangeMode);
+        }, 410);
+        Scheduler.AddDelayed(() =>
+        {
             if (!b.IsHit || field.Pin < .9f) throw new Exception("Hold completion or guide transition");
+            keyboard.ReleaseKey(Key.Number2);
             press(Button.ChangeMode);
         }, 800);
         Scheduler.AddDelayed(() =>
         {
             if (field.Aim < .9f) throw new Exception("Aim transition");
-            Console.WriteLine("PASS note growth, full-width line, chord, release, hold, mode transitions");
+            Console.WriteLine("PASS gold tap, note growth, full-width line, mixed keyboard chord, release, hold, mode transitions");
             Exit();
         }, 1250);
     }

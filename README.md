@@ -4,11 +4,13 @@ Experimental desktop ruleset for osu!(lazer). One chart drives three views. Pres
 
 | View | How to play |
 | --- | --- |
-| Scan | Tap when the moving line reaches a note. Move the mouse horizontally to catch gold links without pressing. |
+| Scan | Tap when the moving line reaches a note. Tap gold links like any other note or catch them by moving the mouse horizontally. |
 | Guided | Notes ride the line. Tap when the outer ring closes. Mouse position is ignored. |
 | Aim | Point at the target and tap. A number shows how many keys to press at the same spot. |
 
-Use **D F J K** in any order. Press two different keys for two simultaneous notes. Hold purple notes until the white bar fills. For mixed chords, keys are assigned from left to right. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
+**Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
+
+Press two different keys for two simultaneous notes. Hold purple notes until the white bar fills. For mixed chords, presses are assigned from left to right. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
 ## Play on macOS
 
@@ -37,7 +39,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 ## Prototype choices
 
 - Four beats per sweep, continuous through tempo changes. Slider velocity changes are ignored.
-- Four available buttons. Keep notes in source order until all four are occupied, including holds ending at that timestamp. Excess notes are omitted.
+- The converter still limits chords and active holds to four notes combined, so the extra key choices don't make existing maps harder. Holds ending at that timestamp count toward the limit. Excess notes are omitted in source order.
 - Binary hit or miss within 85 ms of the start. Hold releases may be up to 65 ms early. Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
 - Space changes views over 360 ms. Aim checks the cursor from the midpoint of its transition. Chords converge at their average horizontal position.
