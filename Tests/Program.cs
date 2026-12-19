@@ -1,4 +1,7 @@
 using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Drawables;
+using osu.Game.Graphics.Containers;
+using osu.Game.Rulesets;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.Cy2Osu;
@@ -19,6 +22,7 @@ using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
 using osu.Framework.Testing.Input;
+using osu.Framework.Timing;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osuTK.Input;
@@ -61,7 +65,10 @@ foreach (double turn in new[] { 1500d, 2500d })
         Check(bar.Masking && bar.CornerRadius == 10 && bar.BorderThickness == 3,
             "Short holds should have a rounded outline in both directions");
         Check(bar.Width == 48 && bar.Children.Count == 2 && bar.Children[1] is Box { Width: 40 },
-            "Purple holds should contain only the background and widened fill, without end markers");
+            "Short holds should contain only the background and widened fill, without end markers");
+        var expectedColour = Colour4.FromHex(rail.End < rail.Start ? "A15A8B" : "904948");
+        Check(bar.HeadColour == expectedColour && bar.Children[0].Colour.Equals((ColourInfo)expectedColour),
+            "Short hold head and box must match the direction of travel");
     }
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
@@ -481,8 +488,18 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
 if (stars.Count > 0) Console.WriteLine($"PASS star ratings {stars.Min():F2} to {stars.Max():F2} and DA gameplay settings");
 Console.WriteLine($"PASS {files} files, {total} notes, {holds} holds, {chains} links, {dropped} removed");
 using var host = new osu.Framework.Platform.HeadlessGameHost("Cy2Tests");
-using var game = new Smoke();
+using var game = new Smoke { Clock = new TestClock() };
 host.Run(game);
+
+// Advance a fixed 5 ms per frame so loading assets can't skip a short animation.
+class TestClock() : FramedClock(new ManualClock { IsRunning = true, Rate = 1 })
+{
+    public override void ProcessFrame()
+    {
+        ((ManualClock)Source).CurrentTime += 5;
+        base.ProcessFrame();
+    }
+}
 
 partial class MappingProbe(osu.Game.Rulesets.RulesetInfo info)
     : Controls.GameplayBindings(info, 0, SimultaneousBindingMode.Unique)
@@ -531,10 +548,54 @@ partial class TestBindings() : KeyBindingContainer<Button>(SimultaneousBindingMo
 
 partial class Smoke : osu.Framework.Game
 {
+    [osu.Framework.Allocation.Cached(typeof(IRulesetStore))] private readonly IRulesetStore store = new TestRulesetStore();
     [osu.Framework.Allocation.Cached] private readonly osu.Game.Graphics.OsuColour colours = new();
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Configuration.IGameplaySettings))] private readonly osu.Game.Configuration.IGameplaySettings settings = new Settings();
     [osu.Framework.Allocation.Cached(typeof(osu.Game.Skinning.ISkinSource))] private readonly osu.Game.Skinning.ISkinSource skin = new osu.Game.Skinning.SkinProvidingContainer(new osu.Game.Skinning.ArgonSkin(null));
     private TestField field;
+
+    private void checkResultIcon()
+    {
+        var badge = new DifficultyIcon(new BeatmapInfo(), new Cy2Ruleset().RulesetInfo, []);
+        Add(badge);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!Cy2ResultsIcon.ReplaceFallback(badge) || Cy2ResultsIcon.ReplaceFallback(badge))
+                throw new Exception("The results badge should replace the question mark exactly once");
+        }, 100);
+        Scheduler.AddDelayed(() =>
+        {
+            var slot = badge.ChildrenOfType<ConstrainedIconContainer>().Single();
+            if (slot.Icon is not Cy2Icon icon || !icon.IsLoaded || icon.DrawWidth * icon.Scale.X <= 0)
+                throw new Exception("Missing Cy2Osu! result icon");
+            Console.WriteLine("PASS native difficulty badge with the Cy2Osu! icon");
+        }, 200);
+    }
+
+    private void checkMissFade(double start)
+    {
+        var misses = new TestField();
+        Add(misses);
+        var notes = new List<TestTarget>();
+        foreach (int duration in new[] { 0, 400, 2600 })
+        {
+            var note = new Pulse { StartTime = start, Duration = duration, Lane = .2f + notes.Count * .3f, Height = misses.Path.At(start) };
+            note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            notes.Add(new TestTarget(note));
+            misses.Add(notes.Last());
+        }
+        double deadline = start - Time.Current + PulseWindows.Radius;
+        Scheduler.AddDelayed(() =>
+        {
+            if (notes.Any(t => t.Result.Type != HitResult.Miss || t.Alpha is <= 0 or >= 1 || t.Ring.Scale.X != 1))
+                throw new Exception("Unplayed taps and both hold types should fade without a hit contraction");
+        }, deadline + 110);
+        Scheduler.AddDelayed(() =>
+        {
+            if (notes.Any(t => t.IsAlive && t.Alpha > 0)) throw new Exception("Miss fade did not finish");
+            Console.WriteLine("PASS unpressed tap, short hold and long hold fade");
+        }, deadline + 300);
+    }
 
     private void checkPartialHolds(double start)
     {
@@ -574,6 +635,7 @@ partial class Smoke : osu.Framework.Game
         base.LoadComplete();
         Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
         Fonts.AddStore(new osu.Game.Graphics.OsuIcon.OsuIconStore(Textures));
+        checkResultIcon();
         var standardIcon = new OsuRuleset().CreateIcon();
         Add(new osu.Game.Graphics.Containers.ConstrainedIconContainer
         {
@@ -589,6 +651,7 @@ partial class Smoke : osu.Framework.Game
         Add(keyboard);
         keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
+        checkMissFade(start);
         checkPartialHolds(start + 50);
         var chart = new Beatmap<Pulse>();
         var tc = new Cy2Ruleset().CreateModFromAcronym("TC");
@@ -703,7 +766,7 @@ partial class Smoke : osu.Framework.Game
             if (rails.Length != 2 || rails.Count(rail => rail.Full) != 1 || rails.Any(rail =>
                 rail.Width != (rail.Full ? 46 : 48) || !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
                 rail.Children.Single() is not Box { Alpha: 0, AlwaysPresent: true, IsPresent: true }))
-                throw new Exception("Expected a hollow round-cornered purple rail and a square-cornered yellow rail");
+                throw new Exception("Expected a hollow round-cornered short rail and a square-cornered yellow rail");
             Console.WriteLine("PASS toolbar icon, first Traceable note, tap and both hold outlines");
             if (a.Ring.Alpha <= 0 || scanRing <= a.Diameter)
                 throw new Exception("Missing Scan approach outline");
@@ -717,6 +780,9 @@ partial class Smoke : osu.Framework.Game
             if (limits.Length != 2 || limits.Min(l => l.Y) != Sweep.Margin || limits.Max(l => l.Y) != 1 - Sweep.Margin)
                 throw new Exception("Sweep boundaries");
             var line = field.Line;
+            if (!line.Colour.Equals((ColourInfo)Colour4.White) ||
+                limits.Any(l => l.Children.Skip(2).Any(t => !t.Colour.Equals(line.Colour))))
+                throw new Exception("Sweep line, edge lines and ticks should be white");
             if (line.DrawWidth != field.DrawWidth || line.DrawHeight != 3)
                 throw new Exception("Judgement line should span the field");
         }, 100);
@@ -747,6 +813,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             field.CheckJudgement(a, HitResult.Perfect);
+            if (a.Ring.Scale.X is <= .08f or >= 1 || a.Ring.Alpha <= 0 || b.Ring.Scale.X != 1)
+                throw new Exception("Perfect tap should contract immediately, holds should not");
             field.CheckJudgement(c, HitResult.Miss);
             if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
             press(Button.ChangeMode);
@@ -760,7 +828,7 @@ partial class Smoke : osu.Framework.Game
         }, 600);
         Scheduler.AddDelayed(() =>
         {
-            if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Purple hold lost its column");
+            if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Short hold lost its column");
             field.CheckJudgement(b, HitResult.Perfect);
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
             if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
@@ -787,6 +855,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             field.CheckJudgement(tap, HitResult.Good);
+            if (tap.Ring.Scale.X is <= .08f or >= 1 || tap.Ring.Alpha <= 0)
+                throw new Exception("Good tap should contract immediately");
             if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
             if (!tap.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
                 throw new Exception($"Late timing: {tap.Feedback}, offset {tap.Result.TimeOffset}");
@@ -798,6 +868,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             field.CheckJudgement(edgeTap, HitResult.Meh);
+            if (edgeTap.Ring.Scale.X != 1) throw new Exception("Meh tap should not contract");
+            Console.WriteLine("PASS rapid outline contraction for Perfect and Good taps only");
             Console.WriteLine("PASS native Argon Perfect, Good, Meh and Miss judgements");
             if (!sustained.IsHit) throw new Exception("Hold did not finish across mode switches");
             Console.WriteLine("PASS fixed positions and duration bars across all modes");
@@ -825,7 +897,7 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Yellow hold should complete the circle");
             field.CheckJudgement(boundary, HitResult.Perfect);
             keyboard.ReleaseKey(Key.P);
-            Console.WriteLine("PASS normal and HR timing, purple column, yellow ring at 0%, 50% and 100%");
+            Console.WriteLine("PASS normal and HR timing, short column, yellow ring at 0%, 50% and 100%");
             Exit();
         }, 3250);
     }
@@ -835,4 +907,11 @@ class Settings : osu.Game.Configuration.IGameplaySettings
 {
     public osu.Framework.Bindables.IBindable<float> ComboColourNormalisationAmount { get; } = new osu.Framework.Bindables.BindableFloat();
     public osu.Framework.Bindables.IBindable<float> PositionalHitsoundsLevel { get; } = new osu.Framework.Bindables.BindableFloat();
+}
+
+class TestRulesetStore : IRulesetStore
+{
+    public IEnumerable<IRulesetInfo> AvailableRulesets => [new Cy2Ruleset().RulesetInfo];
+    public IRulesetInfo GetRuleset(int id) => null;
+    public IRulesetInfo GetRuleset(string name) => AvailableRulesets.FirstOrDefault(r => r.ShortName == name);
 }

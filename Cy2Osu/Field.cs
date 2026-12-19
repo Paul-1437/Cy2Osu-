@@ -20,7 +20,7 @@ namespace osu.Game.Rulesets.Cy2Osu;
 [Cached]
 public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 {
-    private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.Aquamarine };
+    private readonly Box line = new() { Origin = Anchor.Centre, Colour = Color4.White };
     private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
     private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
     private readonly SweepBoundary top = new(true), bottom = new(false);
@@ -147,7 +147,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         // Use the note's beat so upcoming notes keep their colour through a reversal.
         directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
         head.Children = [rim, core];
-        AddInternal(ring);
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
         if (bar?.Full == true)
         {
@@ -161,6 +160,8 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             });
         }
         AddInternal(head);
+        // The tap outline crosses the filled centre during a successful press.
+        AddInternal(ring);
         if (bar?.Full == false) AddInternal(bar);
         AddInternal(count);
         AddInternal(timing);
@@ -267,11 +268,10 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (traceable) finalDiameter = Math.Min(finalDiameter, initialDiameter * .65f);
         ring.Size = new Vector2(finalDiameter + (initialDiameter - finalDiameter) * (1 - progress));
         ring.InnerRadius = 5.2f * fit / Math.Max(1, ring.Width);
-        bool showRing = (traceable && bar != null) || (progress < 1 && !held.HasValue);
+        bool showRing = traceable || (progress < 1 && !held.HasValue);
         ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
         if (bar != null) bar.Scale = new Vector2(fit, 1);
-        core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
-            chain ? Color4.Gold : bar != null ? Color4.MediumPurple : directionColour;
+        core.Colour = bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour;
         Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
     }
@@ -291,11 +291,27 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             held = null;
             pressGrade = HitResult.None;
             timing.Alpha = 0;
+            rim.Alpha = 1;
+            ring.Scale = Vector2.One;
             head.Alpha = traceable ? 0 : 1;
             if (bar != null) bar.Alpha = 1;
             return;
         }
-        ring.Alpha = 0;
+        if (state == ArmedState.Miss)
+        {
+            // Fade the entire unplayed note together, including the rail and Traceable outlines.
+            this.FadeOut(240, Easing.OutQuad).Expire();
+            return;
+        }
+        if (bar == null && !HitObject.Chain && pressGrade is HitResult.Perfect or HitResult.Good)
+        {
+            rim.Alpha = 0;
+            ring.Size = new Vector2(head.DrawWidth * head.Scale.X);
+            ring.InnerRadius = 1 - core.Width;
+            ring.Alpha = 1;
+            ring.ScaleTo(.08f, 90, Easing.OutQuad).FadeOut(90);
+        }
+        else ring.Alpha = 0;
         head.FadeOut(80);
         count.FadeOut(40);
         bar?.FadeOut(100);
@@ -311,6 +327,7 @@ public partial class HoldBar : Container
     private readonly Sweep.Rail rail;
     private readonly float headY;
     public bool Full => rail.Full;
+    public Colour4 HeadColour { get; }
     private readonly Box fill;
     public float FilledHeight => fill?.Height ?? 0;
 
@@ -325,6 +342,7 @@ public partial class HoldBar : Container
         Origin = Anchor.TopCentre;
         Width = Full ? 46 : 48;
         Rotation = rail.End < rail.Start ? 180 : 0;
+        HeadColour = Colour4.FromHex(Full ? "FFBD38" : rail.End < rail.Start ? "A15A8B" : "904948");
         if (outlineOnly || !Full)
         {
             Masking = true;
@@ -360,7 +378,7 @@ public partial class HoldBar : Container
         };
         Children =
         [
-            new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("6342AB") },
+            new Box { RelativeSizeAxes = Axes.Both, Colour = HeadColour },
             fill
         ];
     }

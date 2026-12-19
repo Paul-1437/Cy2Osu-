@@ -2,7 +2,7 @@
 
 [Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
 
-Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. Soft tick marks show where the judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of notes and approach rings. The line still spans the screen.
+Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of notes and approach rings. The line still spans the screen.
 
 | View | How to play |
 | --- | --- |
@@ -12,9 +12,11 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-**Blue tap centres mean the judgement line will be moving up. Teal means it will be moving down.** A tap right at a reversal uses the new direction. All note outlines and approach circles are white. Chain links and holds keep their gold or purple centres.
+**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal keep their gold centres.
 
 The approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
+
+When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Unplayed notes fade out over 240 ms after their hit window closes.
 
 Select **Hard Rock** for smaller notes with less time to react. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
 
@@ -55,7 +57,7 @@ Leave a setting off to keep its usual behaviour. For example, if you only change
 
 Open **Mods → Difficulty Increase** to select either or both mods.
 
-- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Purple and gold holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
+- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
 - **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
 
 These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
@@ -93,7 +95,7 @@ Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra k
 
 Each note uses lazer's judgement effects, with osu!standard's Argon animations by default. A press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh** at the default difficulty. A note left unplayed shows **Miss**. Taps show **Early** in blue or **Late** in orange with the difference in milliseconds. Taps within 15 ms show **On time**.
 
-For both purple and gold holds, the first press shows only **Early** or **Late**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
+For all holds, the first press shows only **Early** or **Late**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
 
 | Portion held before an early release | Best possible grade |
 | --- | --- |
@@ -103,7 +105,7 @@ For both purple and gold holds, the first press shows only **Early** or **Late**
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For a purple hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+For a short hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
@@ -129,7 +131,7 @@ If you prefer to open the folder yourself, use the [default data location](https
 ## Play your first map
 
 1. Select **Cy2Osu!** using the split circle with a bold horizontal line extending past both sides. Enable **Show converted** in song select.
-2. Choose an osu!standard difficulty. In Scan, tap **Z** or **X** when the line reaches a note. Hold the key for purple notes and press **Space** to try Guided or Aim.
+2. Choose an osu!standard difficulty. In Scan, tap **Z** or **X** when the line reaches a note. Hold the key for notes with a bar and press **Space** to try Guided or Aim.
 
 ### Optional mania practice maps
 
@@ -197,7 +199,7 @@ Tests run a headless playfield and optionally decode supplied files through laze
 - The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
-- A hold stays purple when the judgement line travels in one direction, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
+- A single-direction hold uses mauve (`#A15A8B`) for upward travel and red (`#904948`) for downward travel, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
 - Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
 - Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 
