@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
 using osu.Framework.Input.Bindings;
+using osu.Framework.Testing;
 using osu.Framework.Testing.Input;
 using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
@@ -85,10 +86,10 @@ static void checkSpacing(List<Pulse> notes, Sweep sweep)
     var visible = new List<(Pulse note, float low, float high)>();
     foreach (var n in notes)
     {
-        // The outer ring also bounds the head and hold rail in both sizes.
+        // The outer ring also bounds the head and hold rail at each size.
         float free = Math.Min(n.Lane, 1 - n.Lane) - n.RingDiameter / (2 * NoteLayout.Width);
         Check(free >= .05f, "Note or ring in horizontal safe area");
-        visible.RemoveAll(p => p.note.EndTime + 85 + 360 < n.StartTime - NoteAppearance.Normal.Approach);
+        visible.RemoveAll(p => p.note.EndTime + p.note.HitRadiusMs + NoteLayout.Feedback < n.StartTime - n.Appearance.Approach);
         var rail = sweep.HoldRail(n.StartTime, n.EndTime);
         float low = Math.Min(rail.Start, rail.End), high = Math.Max(rail.Start, rail.End);
         foreach (var p in visible)
@@ -100,7 +101,7 @@ static void checkSpacing(List<Pulse> notes, Sweep sweep)
                 float sum = (n.RingDiameter + p.note.RingDiameter) / 2 * Math.Min(1, Math.Min(w / 1280, h / 590));
                 if (n.StartTime == p.note.StartTime)
                     Check(dx * w >= sum, "Overlapping chord");
-                else if (Math.Max(dx * 1280, dy * 590) >= 146)
+                else if (Math.Max(dx * 1280, dy * 590) >= n.Diameter + 10)
                     Check(dx * w >= sum || dy * h >= sum, "Ring entered clear space");
             }
         }
@@ -137,12 +138,12 @@ int combinations = 0;
 foreach (var rate in Enumerable.Range(50, 151))
 {
     foreach (var pitch in new[] { true, false })
-    for (int mask = 0; mask < 8; mask++)
+    for (int mask = 0; mask < 12; mask++)
     {
         var names = new List<string>();
         if ((mask & 1) != 0) names.Add("NF");
-        if ((mask & 2) != 0) names.Add("HR");
-        if ((mask & 4) != 0) names.Add("AT");
+        if ((mask & 2) != 0) names.Add("AT");
+        if (mask >= 4) names.Add(mask >= 8 ? "EZ" : "HR");
         if (rate != 100) names.Add(rate < 100 ? "HT" : "DT");
         Mod[] configure(osu.Game.Rulesets.Ruleset mode)
         {
@@ -167,6 +168,33 @@ var noFail = (ModNoFail)rules.CreateModFromAcronym("NF");
 Check(!noFail.PerformFail() && !noFail.RestartOnFail, "No Fail must allow play to continue");
 var half = (ModHalfTime)rules.CreateModFromAcronym("HT");
 var twice = (ModDoubleTime)rules.CreateModFromAcronym("DT");
+var easy = (Cy2ModEasy)rules.CreateModFromAcronym("EZ");
+var nativeEasy = (ModEasyWithExtraLives)osuStandard.CreateModFromAcronym("EZ");
+Check(rules.CreateModFromAcronym("HR").Description.Equals(osuStandard.CreateModFromAcronym("HR").Description),
+    "Hard Rock description differs from osu!standard");
+Check(easy.Retries.Value == 2 && easy.Type == ModType.DifficultyReduction &&
+    easy.IncompatibleMods.Any(t => t.IsInstanceOfType(new Cy2ModHardRock())) &&
+    easy.IncompatibleMods.Any(t => t.IsInstanceOfType(new Cy2ModDifficultyAdjust())), "Easy defaults and conflicts");
+for (int lives = 0; lives <= 10; lives++)
+{
+    easy.Retries.Value = nativeEasy.Retries.Value = lives;
+    Check(easy.DeepClone().Equals(easy) && actual.CalculateFor([easy]) == expected.CalculateFor([nativeEasy]),
+        $"Easy multiplier for {lives} lives");
+}
+easy.ResetSettingsToDefaults();
+var playEasy = (Cy2ModEasy)easy.DeepClone();
+using (var health = rules.CreateHealthProcessor(0))
+{
+    playEasy.ApplyToHealthProcessor(health);
+    playEasy.ApplyToPlayer(null);
+    for (int life = 0; life < 2; life++)
+    {
+        health.Health.Value = 0;
+        Check(!playEasy.PerformFail() && health.Health.Value == 1, "Easy must refill health");
+    }
+    Check(playEasy.PerformFail(), "Easy should fail after both extra lives");
+}
+Console.WriteLine("PASS Easy lives, scoring and conflicts, native Hard Rock description");
 Check(half.IncompatibleMods.Any(t => t.IsInstanceOfType(twice)) &&
       twice.IncompatibleMods.Any(t => t.IsInstanceOfType(half)), "Speed mods must be exclusive");
 
@@ -301,6 +329,17 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     var notes = map.HitObjects;
     var hardRock = rules.GetModsFor(ModType.DifficultyIncrease).Single(m => m.Acronym == "HR");
     var hard = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hardRock]);
+    var eased = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [easy]);
+    var nativeDifficulty = map.Difficulty.Clone();
+    nativeEasy.ApplyToDifficulty(nativeDifficulty);
+    Check(eased.Difficulty.CircleSize == map.Difficulty.CircleSize &&
+        eased.Difficulty.OverallDifficulty == nativeDifficulty.OverallDifficulty &&
+        eased.Difficulty.DrainRate == nativeDifficulty.DrainRate &&
+        eased.Difficulty.ApproachRate == nativeDifficulty.ApproachRate, "Easy difficulty and column count");
+    Check(eased.HitObjects.Count == notes.Count && eased.HitObjects.Zip(notes).All(pair =>
+        pair.First.Diameter == 164 && pair.First.Appearance.Approach > normal.Approach &&
+        pair.First.HitRadiusMs > pair.Second.HitRadiusMs && pair.First.StartTime == pair.Second.StartTime &&
+        pair.First.EndTime == pair.Second.EndTime), "Easy note size, timing and hold duration");
     var hpMap = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hpOnly]);
     Check(hpMap.Difficulty.DrainRate == 3 && hpMap.HitObjects.All(n =>
         n.Appearance == normal && n.HitRadiusMs == 85), "HP alone must preserve timing and appearance");
@@ -324,6 +363,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     stars.Add(rating.StarRating);
     Check(rating.MaxCombo == notes.Count && rating.StarRating > 0 && double.IsFinite(rating.StarRating), "Stars and combo");
     Check(calculator.Calculate([half]).StarRating < rating.StarRating &&
+        calculator.Calculate([easy]).StarRating < rating.StarRating &&
         calculator.Calculate([twice]).StarRating > rating.StarRating &&
         calculator.Calculate([hardRock]).StarRating > rating.StarRating &&
         calculator.Calculate([da]).StarRating > calculator.Calculate([relaxed]).StarRating, "Modded star ratings");
@@ -345,6 +385,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     Check(notes.GroupBy(n => n.StartTime).All(g => g.Count() <= 4), "Chord overflow");
     var pathSweep = new Sweep(map.ControlPointInfo);
     checkSpacing(notes, pathSweep);
+    checkSpacing(eased.HitObjects, pathSweep);
     foreach (var n in notes.Where(n => n.Duration > 0))
     {
         var rail = pathSweep.HoldRail(n.StartTime, n.EndTime);
@@ -385,6 +426,7 @@ partial class TestField() : Field(new Sweep(new()))
 
 partial class TestTarget(Pulse pulse) : Target(pulse)
 {
+    public CircularProgress Ring => InternalChildren.OfType<CircularProgress>().Single();
     public float Diameter => DrawWidth * InternalChildren.Single(c => c.GetType() == typeof(Container)).Scale.X;
     public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.TopCentre).Text.ToString();
     public string Grade => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.Centre).Text.ToString();
@@ -409,6 +451,9 @@ partial class Smoke : osu.Framework.Game
     protected override void LoadComplete()
     {
         base.LoadComplete();
+        var icon = new Cy2Ruleset().CreateIcon();
+        icon.Size = new osuTK.Vector2(40, 32);
+        Add(icon);
         var keyboard = new ManualInputManager();
         Add(keyboard);
         keyboard.Add(new TestBindings { Child = field = new TestField() });
@@ -437,6 +482,7 @@ partial class Smoke : osu.Framework.Game
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
         void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
         float approachDiameter = 0;
+        float scanRing = 0;
         float barLength = 0;
         void checkFixed()
         {
@@ -448,6 +494,14 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             approachDiameter = a.Diameter;
+            scanRing = a.Ring.Width;
+            var arcs = icon.ChildrenOfType<CircularProgress>().ToArray();
+            var stroke = icon.ChildrenOfType<CircularContainer>().Single();
+            if (arcs.Length != 2 || arcs.Any(arc => arc.DrawWidth != arc.DrawHeight || arc.DrawWidth < 26) ||
+                stroke.DrawWidth <= arcs[0].DrawWidth || stroke.DrawHeight < 1)
+                throw new Exception("Mode icon should retain a round shape and a longer judgement line");
+            if (a.Ring.Alpha <= 0 || scanRing <= a.Diameter)
+                throw new Exception("Missing Scan approach outline");
             if (!boundary.Bar.Full || Math.Abs(boundary.Bar.DrawHeight - .84f * field.DrawHeight) > .1f
                 || boundary.Alpha is <= 0 or >= 1 || boundary.Progress != 0)
                 throw new Exception($"Expected fading full-height hold, got {boundary.Alpha}, {boundary.Bar.DrawHeight}");
@@ -464,6 +518,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 135);
         Scheduler.AddDelayed(() =>
         {
+            if (a.Ring.Width >= scanRing || a.Ring.Width <= a.Diameter)
+                throw new Exception("Scan outline should close on the growing note");
             if (!gold.IsHit) throw new Exception("Z should tap a gold link without mouse movement");
             if (!gold.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
                 throw new Exception($"Early timing: {gold.Feedback}, offset {gold.Result.TimeOffset}");
@@ -500,6 +556,8 @@ partial class Smoke : osu.Framework.Game
         {
             if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Purple hold lost its column");
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
+            if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
+                throw new Exception("Guided approach outline and active hold");
             if (tap.Alpha != 1) throw new Exception("Normal fade should have finished");
             checkFixed();
             keyboard.ReleaseKey(Key.Number2);
@@ -512,6 +570,9 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (field.Aim < .9f) throw new Exception("Aim transition");
+            if (edgeTap.Ring.Alpha < .9f || edgeTap.Ring.Width <= edgeTap.Diameter || tap.Ring.Alpha != 0)
+                throw new Exception("Aim outline should close at the beat");
+            Console.WriteLine("PASS icon loading and approach outlines in Scan, Guided and Aim");
             checkFixed();
             if ((tap.Position - field.Mouse).Length <= 42) throw new Exception("Expected distant cursor");
             keyboard.Key(Key.X);

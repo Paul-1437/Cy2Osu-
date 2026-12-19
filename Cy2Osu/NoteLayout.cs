@@ -1,9 +1,18 @@
+using osu.Game.Beatmaps;
+using osu.Game.Rulesets.Osu.Objects;
+
 namespace osu.Game.Rulesets.Cy2Osu;
 
 public readonly record struct NoteAppearance(float Diameter, double Approach, double FadeIn)
 {
     public static readonly NoteAppearance Normal = new(136, 850, 360);
     public static readonly NoteAppearance HardRock = new(84, 550, 115);
+
+    public NoteAppearance WithApproachRate(float ar)
+    {
+        double approach = IBeatmapDifficultyInfo.DifficultyRangeInt(ar, OsuHitObject.PREEMPT_RANGE);
+        return this with { Approach = approach, FadeIn = Math.Min(FadeIn, approach * .8) };
+    }
 
     public float Opacity(double timeUntilHit)
     {
@@ -18,8 +27,6 @@ public static class NoteLayout
     public const double Feedback = 360;
     public const float Width = 1280, Height = 590;
     public const float SidePadding = .05f;
-    private static readonly float spacing = NoteAppearance.Normal.Diameter + 10;
-    private static readonly float edge = Width * SidePadding + spacing / 2;
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
     {
@@ -31,6 +38,8 @@ public static class NoteLayout
             visible.RemoveAll(s => s.Note.EndTime + s.Note.HitRadiusMs + Feedback < note.StartTime - note.Appearance.Approach);
             var rail = sweep.HoldRail(note.StartTime, note.EndTime);
             var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
+            float spacing = Math.Max(NoteAppearance.Normal.Diameter, note.Diameter) + 10;
+            float edge = Width * SidePadding + spacing / 2;
             // Prefer a clear gap. If the screen is saturated, relax spacing
             // for the oldest different-time notes first, never for this chord.
             float desired = Math.Clamp(note.Lane * Width, edge, Width - edge);
@@ -41,7 +50,7 @@ public static class NoteLayout
                 for (int i = first; i < visible.Count; i++)
                     if (current.VerticalGap(visible[i]) < spacing)
                         blockers.Add(visible[i].Note.Lane * Width);
-                x = nearestFree(desired, blockers);
+                x = nearestFree(desired, blockers, spacing, edge);
                 if (first < visible.Count && visible[first].Note.StartTime == note.StartTime) break;
             }
             note.Lane = (x ?? desired) / Width;
@@ -62,7 +71,7 @@ public static class NoteLayout
         public float VerticalGap(Span other) => Math.Max(Top - other.Bottom, other.Top - Bottom);
     }
 
-    private static float? nearestFree(float desired, List<float> blockers)
+    private static float? nearestFree(float desired, List<float> blockers, float spacing, float edge)
     {
         blockers.Sort();
         float best = desired, distance = float.PositiveInfinity;

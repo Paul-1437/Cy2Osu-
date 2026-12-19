@@ -1,5 +1,4 @@
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Game.Beatmaps;
@@ -18,7 +17,7 @@ public class Cy2Ruleset : Ruleset
     public override string Description => "Cy2Osu!";
     public override string ShortName => "cy2osu";
     public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
-    public override Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.WaveSquare };
+    public override Drawable CreateIcon() => new Cy2Icon();
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap map) => new ChartConverter(map, this);
     public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Cy2DifficultyCalculator(RulesetInfo, map);
     public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context)
@@ -29,7 +28,7 @@ public class Cy2Ruleset : Ruleset
     {
         ModType.Conversion => [new Cy2ModDifficultyAdjust()],
         ModType.Automation => [new Cy2ModAutoplay()],
-        ModType.DifficultyReduction => [new Cy2ModNoFail(), new Cy2ModHalfTime()],
+        ModType.DifficultyReduction => [new Cy2ModEasy(), new Cy2ModNoFail(), new Cy2ModHalfTime()],
         ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime()],
         _ => []
     };

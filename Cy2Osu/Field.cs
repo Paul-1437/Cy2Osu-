@@ -86,11 +86,9 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
     private Button? held;
     private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
-    private readonly Circle ring = new()
+    private readonly CircularProgress ring = new()
     {
-        Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both,
-        Masking = true, BorderThickness = 2, BorderColour = Color4.White,
-        Colour = Color4.White, Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = .01f }
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, Progress = 1
     };
     private readonly Container head = new()
     {
@@ -118,7 +116,8 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
         var rim = new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White };
-        head.Children = [ring, rim, core];
+        head.Children = [rim, core];
+        AddInternal(ring);
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject);
         if (bar?.Full == true)
         {
@@ -206,14 +205,17 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
         count.Alpha = Field.Aim;
-        ring.Alpha = Math.Max(Field.Guide, Field.Aim);
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
-        float outer = Math.Min(headScale * (1 + (1 - progress) * 1.25f), limit / Width);
-        ring.Scale = new Vector2(outer / Math.Max(.001f, head.Scale.X));
+        // Shrink from the available clearance for the whole approach, even near an edge.
+        float finalDiameter = headScale * Width;
+        float initialDiameter = Math.Min(finalDiameter * 2.25f, limit);
+        ring.Size = new Vector2(finalDiameter + (initialDiameter - finalDiameter) * (1 - progress));
+        ring.InnerRadius = 5.2f * fit / Math.Max(1, ring.Width);
+        ring.Alpha = progress >= 1 || held.HasValue ? 0 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
         if (bar != null) bar.Scale = new Vector2(fit, 1);
         core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
             chain ? Color4.Gold : bar != null ? Color4.MediumPurple : Color4.Teal;
@@ -240,6 +242,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
             if (bar != null) bar.Alpha = 1;
             return;
         }
+        ring.Alpha = 0;
         if (state == ArmedState.Hit) updateHold(HitObject.EndTime);
         var (text, colour) = Result.Type switch
         {

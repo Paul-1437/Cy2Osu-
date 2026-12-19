@@ -10,28 +10,34 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-Select **Hard Rock** under difficulty increase mods for smaller notes with less time to react. Both modes use the same positions, hit times and judgement windows.
+The white approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
+
+Select **Hard Rock** for smaller notes with less time to react. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
 
 | Setting | Note diameter | Appears before the beat | Fade-in |
 | --- | ---: | ---: | ---: |
+| Easy | 164 units | Based on half the map's AR, typically 1,200–1,800 ms | 360 ms |
 | Normal | 136 units | 850 ms | 360 ms |
 | Hard Rock | 84 units | 550 ms | 115 ms |
 
 ## Practice mods
 
-Open **Mods** in song select. **No Fail** and **Half Time** are under difficulty reduction. **Double Time** is under difficulty increase alongside Hard Rock.
+Open **Mods** in song select. **Easy**, **No Fail** and **Half Time** are under difficulty reduction. **Double Time** is under difficulty increase alongside Hard Rock.
 
 | Mod | Default | Settings |
 | --- | --- | --- |
+| Easy (EZ) | 2 extra lives | 0 to 10 extra lives |
 | No Fail (NF) | Play through zero health | Misses still count. |
 | Half Time (HT) | 0.75× | 0.50× to 0.99× |
 | Double Time (DT) | 1.50× | 1.01× to 2.00× |
+
+Easy refills your health when it runs out, spending one extra life each time. It uses osu!standard’s Easy settings for HP, OD and AR. Cy2Osu! keeps mania column counts intact and spaces the larger notes during conversion. Easy and Hard Rock are mutually exclusive.
 
 Choose one speed mod and open its settings to change speed in 0.01× steps. **Adjust pitch** is off by default and preserves the original pitch. Turn it on to lower pitch with Half Time or raise it with Double Time. No Fail works with either speed mod.
 
 ### Difficulty Adjust
 
-Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings you want to change. You can combine DA with No Fail and either speed mod. Turn off Hard Rock before using DA.
+Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings you want to change. You can combine DA with No Fail and either speed mod. Turn off Easy and Hard Rock before using DA.
 
 | Setting | What changes |
 | --- | --- |
@@ -43,7 +49,7 @@ Leave a setting off to keep its usual behaviour. For example, if you only change
 
 ## Star ratings
 
-Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to Cy2Osu!.
+Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
 
 ## Score multipliers
 
@@ -51,6 +57,7 @@ Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults 
 
 | Mod | Default multiplier |
 | --- | ---: |
+| Easy with 2 extra lives | 0.80× |
 | No Fail | 0.50× |
 | Half Time at 0.75× speed | 0.55× |
 | Hard Rock | 1.09× |
@@ -60,7 +67,7 @@ Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults 
 
 Difficulty Adjust uses osu!standard’s [score multiplier calculation](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Scoring/OsuScoreMultiplierCalculatorV2.cs). It compares enabled settings with the source difficulty. Moving a slider in either direction can lower the multiplier. For example, changing only OD from 5 to 5.5 gives 0.75×.
 
-Changing the playback speed updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
+Changing playback speed or adding extra lives beyond the default updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
 
 ## Controls and scoring
 
@@ -76,7 +83,7 @@ Press two different keys for two simultaneous notes. For mixed chords, presses a
 
 ## Play on macOS
 
-1. Quit and reopen lazer after installing the DLL. Select **Cy2Osu!** using the waveform icon and enable **Show converted** in song select.
+1. Quit and reopen lazer after installing the DLL. Select **Cy2Osu!** using the circle with a horizontal judgement line through it and enable **Show converted** in song select.
 2. Try an osu!standard difficulty first. The converter uses horizontal location and treats sustained objects as holds.
 3. If a native mania difficulty is hidden by song select, export its set as an .osz from lazer. Run the following in this project folder, replacing the example path.
 

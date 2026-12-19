@@ -2,7 +2,6 @@ using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Configuration;
 using osu.Game.Rulesets.Mods;
-using osu.Game.Rulesets.Osu.Objects;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
@@ -39,14 +38,6 @@ public sealed class Cy2ModDifficultyAdjust : ModDifficultyAdjust, IApplicableToB
     {
         if (converter is not ChartConverter chart) return;
         if (OverallDifficulty.Value is float od) chart.Windows = new PulseWindows(od);
-        if (ApproachRate.Value is float ar)
-        {
-            double approach = IBeatmapDifficultyInfo.DifficultyRangeInt(ar, OsuHitObject.PREEMPT_RANGE);
-            chart.Appearance = NoteAppearance.Normal with
-            {
-                Approach = approach,
-                FadeIn = Math.Min(NoteAppearance.Normal.FadeIn, approach * .8)
-            };
-        }
+        if (ApproachRate.Value is float ar) chart.Appearance = chart.Appearance.WithApproachRate(ar);
     }
 }
