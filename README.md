@@ -16,7 +16,7 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal keep their gold centres.
 
-The approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
+In all three views, the outer circle contracts quickly during the last 110 ms before the beat. The note itself stays full-sized or continues growing. The outline is softer in Scan and starts closer to the note near the edge or in a crowd.
 
 When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Unplayed notes fade out over 240 ms after their hit window closes.
 
@@ -105,9 +105,9 @@ Each note uses lazer's judgement effects, with osu!standard's Argon animations b
 | 6 | ±43.5 ms | ±91.5 ms | ±139.5 ms |
 | 10 | ±19.5 ms | ±59.5 ms | ±99.5 ms |
 
-A note left unplayed shows **Miss**. Taps show **Early** in blue or **Late** in orange with the difference in milliseconds. Taps within 15 ms show **On time**.
+An unplayed chain link earns **Meh** in every view. Other unplayed notes show **Miss**. Taps show **EARLY** in blue or **LATE** in orange with the difference in milliseconds. Taps within 15 ms show **ON TIME**.
 
-For all holds, the first press shows only **Early** or **Late**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
+For all holds, the first press shows only **EARLY** or **LATE**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
 
 | Portion held before an early release | Best possible grade |
 | --- | --- |
@@ -117,7 +117,7 @@ For all holds, the first press shows only **Early** or **Late**. A press exactly
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For a short hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a long hold, press when the line reaches the gold head. The striped bar widens on contact and narrows as you hold. Release when the ring closes and the bar returns to its starting width.
+The short-hold box fades in and widens with the round head. Press at the head and hold until the mint fill reaches the far end of the box. For a long hold, press when the line reaches the gold head. The striped bar widens on contact and narrows as you hold. Release when the ring closes and the bar returns to its starting width.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 

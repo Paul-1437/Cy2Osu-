@@ -6,6 +6,7 @@ using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Rulesets.Judgements;
 using osu.Game.Rulesets.Objects.Drawables;
@@ -163,8 +164,10 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     private CircularProgress holdProgress;
     private readonly OsuSpriteText timing = new()
     {
-        Anchor = Anchor.Centre, Origin = Anchor.TopCentre, Alpha = 0,
-        Font = FontUsage.Default.With(size: 16), Shadow = true
+        // Match ArgonJudgementPiece.CreateJudgementText without spawning a second explosion.
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, Alpha = 0,
+        Font = OsuFont.Default.With(size: 20, weight: FontWeight.Bold),
+        Spacing = new Vector2(5, 0), Blending = BlendingParameters.Additive
     };
     private HitResult pressGrade;
     protected override double InitialLifetimeOffset => HitObject.Appearance.Approach;
@@ -231,17 +234,19 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         int ms = (int)Math.Round(offset);
         if (bar == null && Math.Abs(ms) <= 15)
         {
-            timing.Text = "On time";
+            timing.Text = "ON TIME";
             timing.Colour = Color4.Aquamarine;
         }
         else
         {
-            string side = offset < 0 ? "Early" : "Late";
-            timing.Text = bar != null ? side : $"{side}  {Math.Abs(ms)} ms";
+            string side = offset < 0 ? "EARLY" : "LATE";
+            timing.Text = bar != null ? side : $"{side} {Math.Abs(ms)} MS";
             timing.Colour = offset < 0 ? Color4.LightSkyBlue : Color4.Orange;
         }
-        timing.Y = bar == null ? 13 : -30;
-        timing.FadeIn().Delay(210).FadeOut(150);
+        float scale = DisplayDiameter / 128;
+        timing.Y = (bar == null ? 29 : -29) * scale;
+        timing.ScaleTo(scale).ScaleTo(scale * 1.2f, 1800, Easing.OutQuint);
+        timing.FadeInFromZero(150, Easing.OutQuint).Delay(60).FadeOut(150);
     }
 
     public void Release(Button key)
@@ -275,7 +280,11 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         }
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + HitObject.HitRadiusMs
                  && Field.Covers(Position.X)) ApplyMaxResult();
-        else if (now > HitObject.StartTime + HitObject.HitRadiusMs) ApplyMinResult();
+        else if (now > HitObject.StartTime + HitObject.HitRadiusMs)
+        {
+            if (HitObject.Chain) ApplyResult(HitResult.Meh);
+            else ApplyMinResult();
+        }
     }
 
     protected override void Update()
@@ -283,28 +292,42 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         base.Update();
         Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
         float fit = viewportFit;
-        float limit = HitObject.RingDiameter * fit;
-        timing.Scale = count.Scale = new Vector2(fit);
+        count.Scale = new Vector2(fit);
         if (Judged) return;
-        float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
-        count.Alpha = traceable ? 0 : Field.Aim;
+        double remaining = HitObject.StartTime - Time.Current;
+        float progress = (float)Math.Clamp(1 - remaining / InitialLifetimeOffset, 0, 1);
+        // The head and the separate, masked hold rectangle share one fade curve.
+        float opacity = HitObject.Appearance.Opacity(remaining);
+        head.Alpha = traceable ? 0 : opacity;
+        if (bar != null) bar.Alpha = opacity;
+        count.Alpha = traceable ? 0 : Field.Aim * opacity;
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
+        updateRing(headScale * Width, remaining, progress, opacity);
+        core.Colour = bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour;
+        updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
+    }
+
+    private void updateRing(float finalDiameter, double remaining, float progress, float opacity)
+    {
         // Shrink from the available clearance for the whole approach, even near an edge.
-        float finalDiameter = headScale * Width;
-        float initialDiameter = Math.Min(finalDiameter * 2.25f, limit);
+        float initialDiameter = Math.Min(finalDiameter * 2.25f, HitObject.RingDiameter * viewportFit);
         // Without a growing note inside it, even a crowded ring needs room to close.
         if (traceable) finalDiameter = Math.Min(finalDiameter, initialDiameter * .65f);
-        ring.Size = new Vector2(finalDiameter + (initialDiameter - finalDiameter) * (1 - progress));
-        ring.InnerRadius = 5.2f * fit / Math.Max(1, ring.Width);
+        // Reserve part of the travel for a quick close just before the beat.
+        // In a tight space the ring can finish inside the white rim without growing past the clearance.
+        float close = (float)Math.Clamp(1 - remaining / Math.Min(110, InitialLifetimeOffset), 0, 1);
+        close = close * close * (3 - 2 * close);
+        float gap = initialDiameter - finalDiameter;
+        float travel = Math.Min(gap * .4f, finalDiameter * .45f);
+        float diameter = initialDiameter - (gap - travel) * progress - Math.Max(travel, finalDiameter * .12f) * close;
+        ring.Size = new Vector2(diameter);
+        ring.InnerRadius = 5.2f * viewportFit / Math.Max(1, ring.Width);
         bool showRing = traceable || (progress < 1 && !held.HasValue);
-        ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
-        core.Colour = bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour;
-        Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
-        updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
+        ring.Alpha = !showRing ? 0 : opacity * (traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim));
     }
 
     private void updateHold(double time)
@@ -321,7 +344,8 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             double t = Math.Min((time - pressedAt) / attack, (HitObject.EndTime - time) / (duration - attack));
             widthScale += .5f * (float)(t * t * (3 - 2 * t));
         }
-        bar.Scale = new Vector2(viewportFit * widthScale, 1);
+        // Keep the short rectangle proportional to the emerging head, with fixed vertical endpoints.
+        bar.Scale = new Vector2(!bar.Full && !traceable ? head.Scale.X : viewportFit * widthScale, 1);
         if (holdProgress != null)
             holdProgress.Progress = Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
     }
@@ -335,13 +359,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             timing.Alpha = 0;
             rim.Alpha = 1;
             ring.Scale = Vector2.One;
-            head.Alpha = traceable ? 0 : 1;
-            if (bar != null) bar.Alpha = 1;
+            head.Alpha = 0;
+            if (bar != null) bar.Alpha = 0;
             return;
         }
         if (bar?.Full == true && bar.Scale.X > viewportFit)
             bar.ScaleTo(new Vector2(viewportFit, 1), 90, Easing.OutQuad);
-        if (state == ArmedState.Miss)
+        if (state == ArmedState.Miss || (HitObject.Chain && Result.Type == HitResult.Meh && pressGrade == HitResult.None))
         {
             // Fade the entire unplayed note together, including the rail and Traceable outlines.
             this.FadeOut(240, Easing.OutQuad).Expire();

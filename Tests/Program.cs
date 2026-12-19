@@ -576,6 +576,9 @@ partial class TestField() : Field(new Sweep(new()))
         var effect = this.ChildrenOfType<DrawableJudgement>().Single(j => j.JudgedHitObject == target.HitObject);
         var piece = effect.ChildrenOfType<ArgonJudgementPiece>().Single();
         var text = piece.ChildrenOfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
+        if (!target.Timing.Font.Equals(text.Font) || target.Timing.Spacing != text.Spacing ||
+            !target.Timing.Blending.Equals(text.Blending) || target.Timing.Shadow != text.Shadow)
+            throw new Exception("Timing labels must match native Argon judgement typography and blending");
         if (effect.Result.Type != expected || !effect.IsAlive || piece.Alpha <= 0 ||
             text.Text.ToString() != expected.ToString().ToUpperInvariant() || text.Alpha <= 0 ||
             (effect.Position - target.Position).Length > .01f || !float.IsFinite(effect.Scale.X) ||
@@ -589,10 +592,11 @@ partial class TestTarget(Pulse pulse) : Target(pulse)
     public CircularProgress Ring => InternalChildren.OfType<CircularProgress>().Single();
     public Circle Rim => this.ChildrenOfType<Circle>().First();
     public Circle Core => this.ChildrenOfType<Circle>().Last();
-    public float Diameter => DrawWidth * InternalChildren.Single(c => c.GetType() == typeof(Container)).Scale.X;
-    public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.TopCentre).Text.ToString();
-    public double? Progress => InternalChildren.Single(c => c.GetType() == typeof(Container)) is Container head
-        ? head.Children.OfType<CircularProgress>().SingleOrDefault()?.Progress : null;
+    public float Diameter => DrawWidth * Head.Scale.X;
+    public Container Head => InternalChildren.OfType<Container>().Single(c => c.GetType() == typeof(Container));
+    public osu.Game.Graphics.Sprites.OsuSpriteText Timing => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
+    public string Feedback => Timing.Text.ToString();
+    public double? Progress => Head.Children.OfType<CircularProgress>().SingleOrDefault()?.Progress;
     public double Approach => InitialLifetimeOffset;
     public HoldBar Bar => InternalChildren.OfType<HoldBar>().Single();
 }
@@ -627,6 +631,56 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Missing Cy2Osu! result icon");
             Console.WriteLine("PASS native difficulty badge with the Cy2Osu! icon");
         }, 200);
+    }
+
+    private void checkApproach()
+    {
+        var scan = new TestField();
+        Add(scan);
+        double start = Time.Current + 900;
+        TestTarget add(float lane, int duration, float clearance = float.PositiveInfinity)
+        {
+            var pulse = new Pulse { StartTime = start, Lane = lane, Duration = duration, Clearance = clearance,
+                Height = scan.Path.At(start) };
+            pulse.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            var target = new TestTarget(pulse);
+            scan.Add(target);
+            return target;
+        }
+        var tap = add(.25f, 0);
+        var shortHold = add(.5f, 300);
+        var crowded = add(.75f, 0, 136);
+        foreach (int delay in new[] { 100, 230, 380, 500 })
+            Scheduler.AddDelayed(() =>
+            {
+                float expected = NoteAppearance.Normal.Opacity(900 - delay);
+                if (shortHold.Bar.Full || Math.Abs(shortHold.Bar.Alpha - expected) > .03f ||
+                    shortHold.Bar.Alpha != shortHold.Head.Alpha || shortHold.Bar.Alpha != tap.Head.Alpha ||
+                    shortHold.Alpha != 1 || shortHold.Bar.BorderThickness <= 0 ||
+                    shortHold.Bar.Scale.X != shortHold.Head.Scale.X || shortHold.Bar.Scale.Y != 1)
+                    throw new Exception($"Short bar and head should fade together at {delay} ms, got {shortHold.Bar.Alpha}, {shortHold.Head.Alpha}");
+            }, delay);
+
+        float early = 0, before = 0, head = 0, tight = 0;
+        Scheduler.AddDelayed(() => early = tap.Ring.Width, 680);
+        Scheduler.AddDelayed(() =>
+        {
+            before = tap.Ring.Width;
+            tight = crowded.Ring.Width;
+            head = tap.Diameter;
+        }, 790);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Ring.Alpha <= 0 || tap.Judged || tap.Diameter <= head || before - tap.Ring.Width < 2 * (early - before) ||
+                shortHold.Ring.Width != tap.Ring.Width || crowded.Ring.Width >= tight || tight > crowded.Width)
+                throw new Exception("Only the outer ring should contract rapidly before the beat, including on crowded notes");
+        }, 885);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width)
+                throw new Exception("Approach ring should close at the beat with a full-sized head");
+            Console.WriteLine("PASS short hold fade and pre-beat ring contraction on open and crowded notes");
+        }, 910);
     }
 
     private void checkMissFade(double start)
@@ -668,7 +722,7 @@ partial class Smoke : osu.Framework.Game
             Scheduler.AddDelayed(() =>
             {
                 target.Press(Button.One);
-                if (target.Feedback != (offset < 0 ? "Early" : "Late"))
+                if (target.Feedback != (offset < 0 ? "EARLY" : "LATE"))
                     throw new Exception($"Hold press should only show timing direction, got '{target.Feedback}'");
             }, delay + offset);
             Scheduler.AddDelayed(() => target.Release(Button.One), delay + duration * fraction);
@@ -706,6 +760,8 @@ partial class Smoke : osu.Framework.Game
         var leftLink = note(.29f, 250, true);
         var outside = note(.5f, 270, true);
         var mouseLink = note(.85f, 780, true);
+        var guidedLink = note(.4f, 1300, true);
+        var aimLink = note(.6f, 2000, true);
         void mouse(float lane) => input.MoveMouseTo(scan.ToScreenSpace(new osuTK.Vector2(scan.DrawWidth * lane, 100)));
         void checkLane(float expected)
         {
@@ -722,14 +778,16 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             checkLane(.29f);
-            if (!leftLink.IsHit || tap.IsHit) throw new Exception("Steering should catch a link and leave the tap alone");
+            if (leftLink.Result.Type != HitResult.Perfect || tap.IsHit) throw new Exception("Steering should catch a link and leave the tap alone");
             input.ReleaseKey(Key.Left);
             input.ReleaseKey(Key.X);
         }, 300);
         Scheduler.AddDelayed(() =>
         {
             checkLane(.29f);
-            if (!outside.Judged || outside.IsHit) throw new Exception("The stationary mouse should not catch links outside the strip");
+            if (outside.Result.Type != HitResult.Meh || outside.Feedback != "" || outside.Alpha is <= 0 or >= 1)
+                throw new Exception("An uncaught link should fade with Meh and no timing label");
+            scan.CheckJudgement(outside, HitResult.Meh);
             input.PressKey(Key.Right);
         }, 440);
         Scheduler.AddDelayed(() => { checkLane(.5f); input.ReleaseKey(Key.Right); input.PressKey(Key.X); }, 580);
@@ -738,7 +796,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             checkLane(.85f);
-            if (!mouseLink.IsHit || !tap.Judged || tap.IsHit) throw new Exception("Mouse takeover or tap isolation failed");
+            if (mouseLink.Result.Type != HitResult.Perfect || tap.Result.Type != HitResult.Miss)
+                throw new Exception("Mouse takeover or tap isolation failed");
             input.PressKey(Key.Right);
         }, 810);
         Scheduler.AddDelayed(() =>
@@ -746,8 +805,21 @@ partial class Smoke : osu.Framework.Game
             input.ReleaseKey(Key.Right);
             if (Math.Abs(scan.Plate.X + scan.Plate.Width / 2 - scan.DrawWidth) > .01f)
                 throw new Exception("Plate should stop at the right edge");
+            input.Key(Key.Space);
             Console.WriteLine("PASS Scan strip, keyboard and mouse catches, simultaneous keys, release, tap isolation and edge clamp");
         }, 1050);
+        Scheduler.AddDelayed(() =>
+        {
+            if (scan.Guide != 1 || guidedLink.Result.Type != HitResult.Meh)
+                throw new Exception("An unplayed Guided link should earn Meh");
+            input.Key(Key.Space);
+        }, 1550);
+        Scheduler.AddDelayed(() =>
+        {
+            if (scan.Aim != 1 || aimLink.Result.Type != HitResult.Meh)
+                throw new Exception("An unplayed Aim link should earn Meh");
+            Console.WriteLine("PASS unplayed chain links earn Meh in Scan, Guided and Aim");
+        }, 2200);
     }
 
     protected override void LoadComplete()
@@ -756,6 +828,7 @@ partial class Smoke : osu.Framework.Game
         Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
         Fonts.AddStore(new osu.Game.Graphics.OsuIcon.OsuIconStore(Textures));
         checkResultIcon();
+        checkApproach();
         checkPlate();
         var standardIcon = new OsuRuleset().CreateIcon();
         Add(new osu.Game.Graphics.Containers.ConstrainedIconContainer
@@ -894,8 +967,8 @@ partial class Smoke : osu.Framework.Game
             if (a.Ring.Alpha <= 0 || scanRing <= a.Diameter)
                 throw new Exception("Missing Scan approach outline");
             if (!boundary.Bar.Full || Math.Abs(boundary.Bar.DrawHeight - .84f * field.DrawHeight) > .1f
-                || boundary.Alpha is <= 0 or >= 1 || boundary.Progress != 0)
-                throw new Exception($"Expected fading full-height hold, got {boundary.Alpha}, {boundary.Bar.DrawHeight}");
+                || boundary.Bar.Alpha is <= 0 or >= 1 || boundary.Head.Alpha != boundary.Bar.Alpha || boundary.Progress != 0)
+                throw new Exception($"Expected fading full-height hold, got {boundary.Bar.Alpha}, {boundary.Bar.DrawHeight}");
             barLength = sustained.Bar.DrawHeight;
             restingWidth = boundary.Bar.Scale.X;
             if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
@@ -917,7 +990,7 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Scan outline should close on the growing note");
             if (!gold.IsHit) throw new Exception("S should tap a gold link without mouse movement");
             field.CheckJudgement(gold, gold.Result.Type);
-            if (!gold.Feedback.StartsWith("Early") || gold.Result.TimeOffset >= 0)
+            if (!gold.Feedback.StartsWith("EARLY ") || !gold.Feedback.EndsWith(" MS") || gold.Result.TimeOffset >= 0)
                 throw new Exception($"Early timing: {gold.Feedback}, offset {gold.Result.TimeOffset}");
         }, 240);
         Scheduler.AddDelayed(() =>
@@ -926,7 +999,7 @@ partial class Smoke : osu.Framework.Game
             if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 127)
                 throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
-            if (a.Feedback != "On time") throw new Exception($"Centre timing: {a.Feedback}");
+            if (a.Feedback != "ON TIME") throw new Exception($"Centre timing: {a.Feedback}");
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
             keyboard.PressKey(Key.Number2);
@@ -947,7 +1020,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (field.Plate.Alpha != 0) throw new Exception("Plate should hide outside Scan");
-            if (tap.Approach != 850 || tap.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
+            if (tap.Approach != 850 || tap.Head.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
                 throw new Exception("Incorrect normal fade or HR approach");
             keyboard.PressKey(Key.P);
         }, 600);
@@ -964,14 +1037,14 @@ partial class Smoke : osu.Framework.Game
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
             if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
                 throw new Exception("Guided approach outline and active hold");
-            if (tap.Alpha != 1) throw new Exception("Normal fade should have finished");
+            if (tap.Head.Alpha != 1) throw new Exception("Normal fade should have finished");
             checkFixed();
             keyboard.ReleaseKey(Key.Number2);
             press(Button.ChangeMode);
         }, 800);
         Scheduler.AddDelayed(() =>
         {
-            if (edgeTap.Width != 84 || edgeTap.Alpha is <= 0 or >= 1) throw new Exception("HR fade or size");
+            if (edgeTap.Width != 84 || edgeTap.Head.Alpha is <= 0 or >= 1) throw new Exception("HR fade or size");
         }, 910);
         Scheduler.AddDelayed(() =>
         {
@@ -989,7 +1062,7 @@ partial class Smoke : osu.Framework.Game
             if (tap.Ring.Scale.X is <= .08f or >= 1 || tap.Ring.Alpha <= 0)
                 throw new Exception("Good tap should contract immediately");
             if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
-            if (!tap.Feedback.StartsWith("Late") || tap.Result.TimeOffset <= 0)
+            if (!tap.Feedback.StartsWith("LATE ") || !tap.Feedback.EndsWith(" MS") || tap.Result.TimeOffset <= 0)
                 throw new Exception($"Late timing: {tap.Feedback}, offset {tap.Result.TimeOffset}");
             Console.WriteLine("PASS early, on time, late and native judgement offsets");
             Console.WriteLine("PASS distant cursor tap in Aim");
