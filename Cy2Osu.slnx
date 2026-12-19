@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Cy2Osu/Cy2Osu.csproj" />
+  <Project Path="Tests/Tests.csproj" />
+</Solution>

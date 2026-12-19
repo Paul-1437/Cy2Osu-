@@ -1,5 +1,204 @@
 # Cy2Osu!
 
+[Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
+
+Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. Soft tick marks show where the judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of notes and approach rings. The line still spans the screen.
+
+| View | How to play |
+| --- | --- |
+| Scan | Tap when the moving line reaches a note. Tap gold links like any other note or catch them by moving the mouse horizontally. |
+| Guided | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
+| Aim | Tap standard notes anywhere. Point at holds and chain links when pressing. A number shows how many keys to press. |
+
+**Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
+
+**Cyan means the judgement line will be moving up. Coral means it will be moving down.** Tap centres and approach circles show the direction at the note's start. A note right at a reversal uses the new direction. Chain links and holds show direction on their rims so you can still recognise their gold and purple centres.
+
+The approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
+
+Select **Hard Rock** for smaller notes with less time to react. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
+
+| Setting | Note diameter | Appears before the beat | Fade-in |
+| --- | ---: | ---: | ---: |
+| Easy | 164 units | Based on half the map's AR, typically 1,200–1,800 ms | 360 ms |
+| Normal | 136 units | 850 ms | 360 ms |
+| Hard Rock | 84 units | 550 ms | 115 ms |
+
+## Practice mods
+
+Open **Mods** in song select. **Easy**, **No Fail** and **Half Time** are under difficulty reduction. **Double Time** is under difficulty increase alongside Hard Rock.
+
+| Mod | Default | Settings |
+| --- | --- | --- |
+| Easy (EZ) | 2 extra lives | 0 to 10 extra lives |
+| No Fail (NF) | Play through zero health | Misses still count. |
+| Half Time (HT) | 0.75× | 0.50× to 0.99× |
+| Double Time (DT) | 1.50× | 1.01× to 2.00× |
+
+Easy refills your health when it runs out, spending one extra life each time. It uses osu!standard’s Easy settings for HP, OD and AR. Cy2Osu! keeps mania column counts intact and spaces the larger notes during conversion. Easy and Hard Rock are mutually exclusive.
+
+Choose one speed mod and open its settings to change speed in 0.01× steps. **Adjust pitch** is off by default and preserves the original pitch. Turn it on to lower pitch with Half Time or raise it with Double Time. No Fail works with either speed mod.
+
+### Difficulty Adjust
+
+Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings you want to change. You can combine DA with No Fail and either speed mod. Turn off Easy and Hard Rock before using DA.
+
+| Setting | What changes |
+| --- | --- |
+| HP Drain Rate (HP) | Higher values drain health faster. |
+| Accuracy (OD) | Higher values tighten the timing windows for Perfect, Good and Meh. |
+| Approach Rate (AR) | Higher values make notes appear later. At normal speed, AR 5 gives 1,200 ms of warning and AR 10 gives 450 ms. |
+
+Leave a setting off to keep its usual behaviour. For example, if you only change HP, notes still appear 850 ms before the beat and keep their normal timing windows.
+
+## Visibility mods
+
+Open **Mods → Difficulty Increase** to select either or both mods.
+
+- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Purple and gold holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
+- **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
+
+These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
+
+## Star ratings
+
+Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
+
+The scale adds 15% to the portion of the rating above 3★. For example, 6★ becomes 6.45★ and 8★ becomes 8.75★. Ratings at or below 3★ stay unchanged.
+
+## Score multipliers
+
+Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults were verified with lazer 2026.1215.0.
+
+| Mod | Default multiplier |
+| --- | ---: |
+| Easy with 2 extra lives | 0.80× |
+| No Fail | 0.50× |
+| Half Time at 0.75× speed | 0.55× |
+| Hard Rock | 1.09× |
+| Double Time at 1.50× speed | 1.23× |
+| Traceable | 1.02× |
+| Flashlight | 1.20× |
+| Traceable with default Flashlight | 1.224× |
+| Difficulty Adjust with no changes | 1.00× |
+| Autoplay | 1.00× |
+
+Difficulty Adjust uses osu!standard’s [score multiplier calculation](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Scoring/OsuScoreMultiplierCalculatorV2.cs). It compares enabled settings with the source difficulty. Moving a slider in either direction can lower the multiplier. For example, changing only OD from 5 to 5.5 gives 0.75×.
+
+Changing playback speed or adding extra lives beyond the default updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
+
+## Controls and scoring
+
+Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
+
+Each note shows its own result. By default, a press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh**. A note left unplayed shows **Miss**. The timing text shows **Early** in blue or **Late** in orange with the difference in milliseconds. Presses within 15 ms show **On time**.
+
+For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
+
+For a purple hold, press at the round head and hold until the mint fill reaches the white end mark on the rounded rectangle. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+
+Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
+
+## Install Cy2Osu!
+
+Use **osu!(lazer)** on desktop. You'll need `osu.Game.Rulesets.Cy2Osu.dll` built for a compatible version of lazer. If you have the source code, [build the DLL](#build-and-verify) first.
+
+1. In lazer, open **Settings → Open osu! folder**. Keep that folder open and quit lazer.
+2. Open the `rulesets` subfolder, creating it if needed. Copy only `osu.Game.Rulesets.Cy2Osu.dll` directly into it. Linux uses the same DLL as Windows and macOS.
+3. Reopen lazer and look for the Cy2Osu! icon in the ruleset selector.
+
+If you prefer to open the folder yourself, use the [default data location](https://osu.ppy.sh/wiki/en/Client/Release_stream/Lazer/File_storage) for your installation. If you moved your data, use the folder opened by lazer.
+
+| Platform | How to open the rulesets folder |
+| --- | --- |
+| Windows | Press **Win + R**, paste `%APPDATA%\osu\rulesets` and press **Enter**. |
+| Linux (AppImage or native) | In your file manager, press **Ctrl + L** and enter `~/.local/share/osu/rulesets`. |
+| Linux ([Flatpak](https://github.com/flathub/sh.ppy.osu#where-is-the-game-directory-located)) | Press **Ctrl + L** and enter `~/.var/app/sh.ppy.osu/data/osu/rulesets`. |
+| macOS | In Finder, press **Shift + Command + G** and enter `~/Library/Application Support/osu/rulesets`. |
+
+**Missing icon?** Check that the DLL is directly inside the active `rulesets` folder. If lazer just updated, rebuild against the new version and replace the DLL while lazer is closed. To uninstall, quit lazer and remove just that DLL.
+
+## Play your first map
+
+1. Select **Cy2Osu!** using the circle with a horizontal judgement line through it. Enable **Show converted** in song select.
+2. Choose an osu!standard difficulty. In Scan, tap **Z** or **X** when the line reaches a note. Hold the key for purple notes and press **Space** to try Guided or Aim.
+
+### Optional mania practice maps
+
+If a native mania difficulty is hidden by song select, export its set as an `.osz` from lazer. With Python 3 installed, run the command for your platform in this project folder, replacing the example path.
+
+**Windows (PowerShell)**
+
+```powershell
+py -3 .\bridge.py "C:\Maps\set.osz"
+```
+
+**Linux and macOS**
+
+```sh
+python3 bridge.py "/path/to/set.osz"
+```
+
+Import the resulting **set.cy2.osz** into lazer and search for the **Cy2** difficulty. The helper makes a separate practice copy tagged as standard for filtering, resets online IDs, preserves hold data, and omits storyboards and non-mania difficulties. Use it locally with maps you can use. It leaves the original archive intact and refuses to overwrite output. The practice copy is intended only for this ruleset.
+
+## Build and verify
+
+Install the .NET 10 SDK and run the commands from the repository root. The build uses the folder containing your installed client's `osu.Game.dll` and `osu.Framework.dll` as `LazerDir`. The output is `Cy2Osu/bin/Release/net10.0/osu.Game.Rulesets.Cy2Osu.dll`. Follow the [installation steps](#install-cy2osu) above to play.
+
+### Windows (PowerShell)
+
+Search for `osu.Game.dll` under `%LOCALAPPDATA%\osulazer` in File Explorer. If several versions appear, use the folder matching your running client. Replace `C:\Games\lazer` with that folder.
+
+```powershell
+dotnet build Cy2Osu/Cy2Osu.csproj -c Release "-p:LazerDir=C:\Games\lazer"
+```
+
+### Linux
+
+- **AppImage** — In the folder containing your AppImage, run `./osu.AppImage --appimage-extract` using its actual filename. Then run `find "$PWD/squashfs-root" -name osu.Game.dll`.
+- **Flatpak** — Run `find "$(flatpak info --show-location sh.ppy.osu)/files" -name osu.Game.dll`.
+
+From the repository root, replace `/path/to/lazer` with the absolute path to the folder containing `osu.Game.dll`.
+
+```sh
+dotnet build Cy2Osu/Cy2Osu.csproj -c Release "-p:LazerDir=/path/to/lazer"
+```
+
+### macOS
+
+Developed on Apple Silicon with .NET SDK 10.0.405 and lazer 2026.1215.0. The default `LazerDir` is `/Applications/osu!.app/Contents/MacOS`. Run the first command for the headless tests. The second also checks a beatmap you supply.
+
+```sh
+./check.sh
+./check.sh "/path/to/difficulty.osu"
+```
+
+To install from Terminal with the default data location, quit lazer and run the following commands.
+
+```sh
+mkdir -p "$HOME/Library/Application Support/osu/rulesets"
+cp Cy2Osu/bin/Release/net10.0/osu.Game.Rulesets.Cy2Osu.dll "$HOME/Library/Application Support/osu/rulesets/"
+```
+
+Tests run a headless playfield and optionally decode supplied files through lazer's playable beatmap pipeline. An argument beginning with @ reads a list of file paths, one per line.
+
+## Prototype choices
+
+- Four beats per sweep, continuous through tempo changes. Slider velocity changes are ignored.
+- The converter keeps the first four notes starting at each timestamp. Holds started earlier do not use up those four slots.
+- The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
+- Holding a key never counts as a second press.
+- Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
+- A hold stays purple when the judgement line travels in one direction, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
+- Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
+- Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
+
+## References
+
+Cy2Osu! uses lazer's [Traceable mod](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModTraceable.cs) and [Flashlight overlay](https://github.com/ppy/osu/blob/master/osu.Game/Rulesets/Mods/ModFlashlight.cs). The cursor movement and dimming follow [osu!standard's Flashlight](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModFlashlight.cs) with holds in place of slider tracking.
+
+The [osu! wiki on game modes](https://osu.ppy.sh/wiki/en/Game_mode) describes desktop rulesets. See [converts](https://osu.ppy.sh/wiki/en/Beatmap/Converts) for native conversion behaviour and [ppy/osu](https://github.com/ppy/osu) for the ruleset templates and API.
+
 ## License
 
 Cy2Osu! is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
