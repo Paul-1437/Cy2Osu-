@@ -9,6 +9,7 @@ using osu.Game.Rulesets.Difficulty.Preprocessing;
 using osu.Game.Rulesets.Difficulty.Skills;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Rulesets.Objects.Drawables;
+using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.UI;
 using osuTK;
 
@@ -22,6 +23,8 @@ public class Cy2Ruleset : Ruleset
     public override Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.WaveSquare };
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap map) => new ChartConverter(map, this);
     public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Difficulty(RulesetInfo, map);
+    public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context)
+        => new Cy2ScoreMultiplierCalculator(context);
     public override DrawableRuleset CreateDrawableRulesetWith(IBeatmap map, IReadOnlyList<Mod> mods = null)
         => new Stage(this, map, mods);
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch

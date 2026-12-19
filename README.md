@@ -1,6 +1,6 @@
 # Cy2Osu!
 
-Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. Soft tick marks show where the judgement line reverses. Every note stays in its assigned position, even during a switch.
+Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. Soft tick marks show where the judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of notes and approach rings. The line still spans the screen.
 
 | View | How to play |
 | --- | --- |
@@ -28,6 +28,20 @@ Open **Mods** in song select. **No Fail** and **Half Time** are under difficulty
 | Double Time (DT) | 1.50× | 1.01× to 2.00× |
 
 Choose one speed mod and open its settings to change speed in 0.01× steps. **Adjust pitch** is off by default and preserves the original pitch. Turn it on to lower pitch with Half Time or raise it with Double Time. No Fail works with either speed mod.
+
+## Score multipliers
+
+Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults were verified with lazer 2026.1215.0.
+
+| Mod | Default multiplier |
+| --- | ---: |
+| No Fail | 0.50× |
+| Half Time at 0.75× speed | 0.55× |
+| Hard Rock | 1.09× |
+| Double Time at 1.50× speed | 1.23× |
+| Autoplay | 1.00× |
+
+Changing the playback speed updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
 
 ## Controls and scoring
 

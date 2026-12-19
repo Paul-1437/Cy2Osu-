@@ -2,6 +2,7 @@ using osu.Game.Beatmaps;
 using osu.Game.Beatmaps.Formats;
 using osu.Game.IO;
 using osu.Game.Rulesets.Cy2Osu;
+using osu.Game.Rulesets.Osu;
 using osu.Game.Rulesets.Scoring;
 using osu.Game.Rulesets.Mods;
 using osu.Game.Input.Bindings;
@@ -80,6 +81,9 @@ static void checkSpacing(List<Pulse> notes, Sweep sweep)
     var visible = new List<(Pulse note, float low, float high)>();
     foreach (var n in notes)
     {
+        // The outer ring also bounds the head and hold rail in both sizes.
+        float free = Math.Min(n.Lane, 1 - n.Lane) - n.RingDiameter / (2 * NoteLayout.Width);
+        Check(free >= .05f, "Note or ring in horizontal safe area");
         visible.RemoveAll(p => p.note.EndTime + 85 + 360 < n.StartTime - NoteAppearance.Normal.Approach);
         var rail = sweep.HoldRail(n.StartTime, n.EndTime);
         float low = Math.Min(rail.Start, rail.End), high = Math.Max(rail.Start, rail.End);
@@ -110,9 +114,51 @@ Check(dense.Count == 32 && dense.All(n => n.RingDiameter >= 136), "Dense runs sh
 checkSpacing(dense, sweep);
 Check(dense.All(n => n.Height == sweep.At(n.StartTime)) && dense[0].Lane == .5f, "Keep chart positions where possible");
 Console.WriteLine("PASS dense same-lane stream and timing cutoffs");
+var atEdges = new[] { 0f, 1f, .01f, .99f }.Select(x => new Pulse
+{
+    Lane = x, Height = sweep.At(250), StartTime = 250, EndTime = 2000
+}).ToList();
+NoteLayout.Arrange(atEdges, sweep);
+checkSpacing(atEdges, sweep);
+Check(atEdges.Min(n => n.Lane) < .12f && atEdges.Max(n => n.Lane) > .88f, "Usable width");
+Console.WriteLine("PASS left/right padding for four simultaneous boundary holds");
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
+var osuStandard = new OsuRuleset();
+var context = new ScoreMultiplierContext(new BeatmapDifficulty());
+var actual = rules.CreateScoreMultiplierCalculator(context);
+var expected = osuStandard.CreateScoreMultiplierCalculator(context);
+int combinations = 0;
+foreach (var rate in Enumerable.Range(50, 151))
+{
+    foreach (var pitch in new[] { true, false })
+    for (int mask = 0; mask < 8; mask++)
+    {
+        var names = new List<string>();
+        if ((mask & 1) != 0) names.Add("NF");
+        if ((mask & 2) != 0) names.Add("HR");
+        if ((mask & 4) != 0) names.Add("AT");
+        if (rate != 100) names.Add(rate < 100 ? "HT" : "DT");
+        Mod[] configure(osu.Game.Rulesets.Ruleset mode)
+        {
+            var mods = names.Select(name => mode.CreateModFromAcronym(name)).ToArray();
+            foreach (var mod in mods.OfType<ModRateAdjust>())
+            {
+                mod.SpeedChange.Value = rate / 100.0;
+                if (mod is ModDoubleTime dt) dt.AdjustPitch.Value = pitch;
+                if (mod is ModHalfTime ht) ht.AdjustPitch.Value = pitch;
+            }
+            return mods;
+        }
+        var score = actual.CalculateFor(configure(rules));
+        var reference = expected.CalculateFor(configure(osuStandard));
+        Check(Math.Abs(score - reference) < 1e-9,
+            $"{string.Join('+', names)} at {rate}%: {score} != {reference}");
+        combinations++;
+    }
+}
+Console.WriteLine($"PASS {combinations} osu!standard score comparisons");
 var noFail = (ModNoFail)rules.CreateModFromAcronym("NF");
 Check(!noFail.PerformFail() && !noFail.RestartOnFail, "No Fail must allow play to continue");
 var half = (ModHalfTime)rules.CreateModFromAcronym("HT");

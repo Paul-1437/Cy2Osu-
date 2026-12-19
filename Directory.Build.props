@@ -5,6 +5,7 @@
     <LazerDir Condition="'$(LazerDir)' == ''">/Applications/osu!.app/Contents/MacOS</LazerDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="$(LazerDir)/osu.Game.Rulesets.Osu.dll" />
     <Reference Include="$(LazerDir)/Realm.dll;$(LazerDir)/osu.Game.dll;$(LazerDir)/osu.Framework.dll;$(LazerDir)/osuTK.dll;$(LazerDir)/osu.Game.Rulesets.Mania.dll" />
   </ItemGroup>
 </Project>

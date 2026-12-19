@@ -17,8 +17,9 @@ public static class NoteLayout
 {
     public const double Feedback = 360;
     public const float Width = 1280, Height = 590;
+    public const float SidePadding = .05f;
     private static readonly float spacing = NoteAppearance.Normal.Diameter + 10;
-    private static readonly float edge = spacing / 2;
+    private static readonly float edge = Width * SidePadding + spacing / 2;
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
     {
@@ -32,6 +33,7 @@ public static class NoteLayout
             var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
             // Prefer a clear gap. If the screen is saturated, relax spacing
             // for the oldest different-time notes first, never for this chord.
+            float desired = Math.Clamp(note.Lane * Width, edge, Width - edge);
             float? x = null;
             for (int first = 0; first <= visible.Count && x == null; first++)
             {
@@ -39,12 +41,12 @@ public static class NoteLayout
                 for (int i = first; i < visible.Count; i++)
                     if (current.VerticalGap(visible[i]) < spacing)
                         blockers.Add(visible[i].Note.Lane * Width);
-                x = nearestFree(note.Lane * Width, blockers);
+                x = nearestFree(desired, blockers);
                 if (first < visible.Count && visible[first].Note.StartTime == note.StartTime) break;
             }
-            note.Lane = (x ?? note.Lane * Width) / Width;
+            note.Lane = (x ?? desired) / Width;
             // Approach rings can contract in crowded passages. Heads stay full size.
-            note.Clearance = 2 * Math.Min(note.Lane, 1 - note.Lane) * Width;
+            note.Clearance = 2 * (Math.Min(note.Lane, 1 - note.Lane) - SidePadding) * Width;
             foreach (var other in visible)
             {
                 float gap = Math.Max(current.VerticalGap(other), Math.Abs(note.Lane - other.Note.Lane) * Width);
