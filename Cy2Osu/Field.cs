@@ -81,8 +81,8 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 
 public partial class Target(Pulse note, bool traceable = false) : DrawableHitObject<Pulse>(note)
 {
-    private static readonly Colour4 upward = Colour4.FromHex("38D9FF");
-    private static readonly Colour4 downward = Colour4.FromHex("FF6382");
+    private static readonly Colour4 upward = Colour4.FromHex("366F9D");
+    private static readonly Colour4 downward = Colour4.FromHex("43877E");
     private Colour4 directionColour;
     private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
     private float hitRadius => HitObject.Diameter * viewportFit / 2;
@@ -292,7 +292,7 @@ public partial class HoldBar : Container
         headY = path.At(note.StartTime);
         Anchor = Anchor.Centre;
         Origin = Anchor.TopCentre;
-        Width = Full ? 46 : 36;
+        Width = Full ? 46 : 48;
         Rotation = rail.End < rail.Start ? 180 : 0;
         if (outlineOnly || !Full)
         {
@@ -325,14 +325,12 @@ public partial class HoldBar : Container
         }
         fill = new Box
         {
-            Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 28, Colour = Color4.Aquamarine
+            Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = Width - 8, Colour = Color4.Aquamarine
         };
         Children =
         [
             new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("6342AB") },
-            fill,
-            new Box { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 22, Height = 4, Y = -4 },
-            new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 22, Height = 3, Y = 4 }
+            fill
         ];
     }
 
