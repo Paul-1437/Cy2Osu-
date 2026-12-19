@@ -112,6 +112,7 @@ public partial class Controls(RulesetInfo info) : RulesetInputManager<Button>(in
             base.ReloadMappings(mappings.Where(b => b.ActionInt >= 0 && b.ActionInt <= (int)Button.MoveRightAlt));
             var configured = KeyBindings.ToList();
             // Older profiles predate steering. Preserve existing assignments on those keys.
+            // Realm can box an action as Int32. Compare both as Button to recognise rebindings.
             foreach (var binding in Cy2Ruleset.MovementBindings())
                 if (!configured.Any(b => (Button)b.Action == (Button)binding.Action || b.KeyCombination.Equals(binding.KeyCombination)))
                     configured.Add(binding);

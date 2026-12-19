@@ -275,6 +275,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (Judged || held != key) return;
         double now = Time.Current;
         updateHold(now);
+        // Credit only time inside the hold. Pressing early cannot buy a better release grade.
         double heldMs = now - Math.Max(pressedAt, HitObject.StartTime);
         ApplyResult(now >= HitObject.EndTime ? pressGrade : EarlyReleaseGrade(pressGrade, heldMs / HitObject.Duration));
         held = null;
@@ -303,6 +304,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
                  && Field.Covers(Position.X)) ApplyMaxResult();
         else if (now > HitObject.StartTime + HitObject.HitRadiusMs)
         {
+            // The view controls catching via 'chain'. The chart's Chain flag controls scoring in every view.
             if (HitObject.Chain) ApplyResult(HitResult.Meh);
             else ApplyMinResult();
         }
@@ -347,6 +349,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         // A chain can change colour mid-approach when the view changes.
         if (currentColour == colour) return;
         currentColour = colour;
+        // Both discs inherit the head's fade. Extra alpha here would expose the rail behind them.
         core.Colour = colour.Opacity(1f);
         if (inner == null) return;
         var hsv = colour.ToHSV();

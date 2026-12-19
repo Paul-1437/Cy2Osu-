@@ -19,6 +19,8 @@ public sealed class Cy2ModCinema : ModCinema<Pulse>
         => new Cy2ModAutoplay().CreateReplayData(beatmap, mods);
 }
 
+// Autoplay and Cinema store the full set of held actions and a normalised X coordinate.
+// Stage supplies a fixed Y for Scan. These frames cannot reproduce a player's Aim cursor.
 public class ActionFrame : ReplayFrame
 {
     public List<Button> Keys = [];
@@ -50,10 +52,12 @@ public class Performance(IBeatmap map) : AutoGenerator<ActionFrame>(map)
         snapshot((notes.FirstOrDefault()?.StartTime ?? 0) - 1000);
         foreach (var group in notes.GroupBy(n => n.StartTime))
         {
+            // Emit releases before presses at the same time so a reused key produces a new hit.
             releaseThrough(group.Key);
             foreach (var n in group.OrderBy(n => n.Lane))
             {
                 lane = n.Lane;
+                // Moving the strip to this lane catches the link without a key press.
                 if (n.Chain) continue;
                 // Sustained keys may outlive several new chords.
                 var key = Button.One;

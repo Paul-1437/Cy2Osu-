@@ -212,6 +212,7 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         }
         // Classify chains from musical patterns before resolving visual collisions.
         NoteLayout.Arrange(notes, sweep, token);
+        // Cache the final lanes for Target.Accepts so Aim tests the positions players see.
         foreach (var chord in notes.GroupBy(n => n.StartTime))
         {
             if (chord.Count() == 1) continue;
