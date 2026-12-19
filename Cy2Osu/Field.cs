@@ -81,11 +81,15 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
 
 public partial class Target(Pulse note, bool traceable = false) : DrawableHitObject<Pulse>(note)
 {
+    private static readonly Colour4 upward = Colour4.FromHex("38D9FF");
+    private static readonly Colour4 downward = Colour4.FromHex("FF6382");
+    private Colour4 directionColour;
     private float viewportFit => Math.Min(1, Math.Min(Field.DrawWidth / NoteLayout.Width, Field.DrawHeight / NoteLayout.Height));
     private float hitRadius => HitObject.Diameter * viewportFit / 2;
     [Resolved] private Field Field { get; set; }
     private Button? held;
     internal bool IsHolding => held.HasValue && !Judged;
+    private readonly Circle rim = new() { RelativeSizeAxes = Axes.Both };
     private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
     private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly CircularProgress ring = new()
@@ -117,16 +121,15 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         Size = new Vector2(HitObject.Diameter);
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
-        var rim = new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White };
+        // Use the note's beat so upcoming notes keep their colour through a reversal.
+        directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
+        ring.Colour = directionColour;
         head.Children = [rim, core];
         AddInternal(ring);
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
-        if (traceable)
-            ring.Colour = bar?.Colour ?? Colour4.White;
         if (bar?.Full == true)
         {
             AddInternal(bar);
-            rim.Colour = Colour4.FromHex("442D1C");
             if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
@@ -224,8 +227,9 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         bool showRing = (traceable && bar != null) || (progress < 1 && !held.HasValue);
         ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
         if (bar != null) bar.Scale = new Vector2(fit, 1);
+        rim.Colour = bar != null || chain ? directionColour : Colour4.White;
         core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
-            chain ? Color4.Gold : bar != null ? Color4.MediumPurple : Color4.Teal;
+            chain ? Color4.Gold : bar != null ? Color4.MediumPurple : directionColour;
         Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
     }

@@ -10,7 +10,7 @@ namespace osu.Game.Rulesets.Cy2Osu;
 
 public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap map) : DifficultyCalculator(info, map)
 {
-    public override int Version => 20261220;
+    public override int Version => 20261221;
     protected override Mod[] DifficultyAdjustmentMods =>
         [new Cy2ModHalfTime(), new Cy2ModDoubleTime(), new Cy2ModEasy(), new Cy2ModHardRock(), new Cy2ModDifficultyAdjust()];
 
@@ -72,7 +72,12 @@ public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap m
         }
 
         // Keep a running power mean so timed difficulty can report every prefix cheaply.
-        public override double DifficultyValue() => count == 0 ? 0 :
-            .75 * (.85 * Math.Pow(sumFourthPowers / count, .25) + .15 * peak);
+        public override double DifficultyValue()
+        {
+            if (count == 0) return 0;
+            double stars = .75 * (.85 * Math.Pow(sumFourthPowers / count, .25) + .15 * peak);
+            // Stretch the portion above three stars while preserving easier ratings.
+            return stars + .15 * Math.Max(0, stars - 3);
+        }
     }
 }

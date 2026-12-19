@@ -34,6 +34,7 @@ public sealed class Sweep
     public const float Margin = .08f;
     private const float travel = 1 - 2 * Margin;
     private const double beatsPerSweep = 4;
+    private const double rounding = .5;
 
     private double phase(double ms)
     {
@@ -42,6 +43,10 @@ public sealed class Sweep
     }
 
     public float At(double ms) => Margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
+
+    // Notes at a reversal belong to the outgoing sweep, including rounded timestamps.
+    private double sweepAtStart(double ms) => Math.Floor(BeatAt(ms + rounding) / beatsPerSweep);
+    public bool IsMovingDown(double ms) => sweepAtStart(ms) % 2 == 0;
 
     public readonly record struct Rail(float Start, float End, bool Full)
     {
@@ -53,8 +58,7 @@ public sealed class Sweep
         if (end <= start) return new Rail(At(start), At(start), false);
         // Require motion on both sides of a turn. Legacy timestamps are rounded
         // to milliseconds, so a turn within half a millisecond of an endpoint counts as contact.
-        const double rounding = .5;
-        double firstTurn = Math.Floor(BeatAt(start + rounding) / beatsPerSweep) + 1;
+        double firstTurn = sweepAtStart(start) + 1;
         if (firstTurn >= BeatAt(end - rounding) / beatsPerSweep)
             return new Rail(At(start), At(end), false);
 

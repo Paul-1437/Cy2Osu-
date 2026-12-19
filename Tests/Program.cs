@@ -31,6 +31,10 @@ timing.Add(1000, new TimingControlPoint { BeatLength = 250 });
 var sweep = new Sweep(timing);
 Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) < .001
     && Math.Abs(sweep.At(2500) - .08f) < .001, "Tempo continuity");
+Check(!sweep.IsMovingDown(-1) && sweep.IsMovingDown(0) && sweep.IsMovingDown(1499) &&
+    !sweep.IsMovingDown(1500) && !sweep.IsMovingDown(2499) && sweep.IsMovingDown(2500),
+    "Direction across tempo changes and both reversals");
+Check(!sweep.IsMovingDown(1499.75) && sweep.IsMovingDown(2499.75), "Rounded notes use the outgoing direction");
 var standard = sweep.HoldRail(500, 1250);
 Check(!standard.Full && Math.Abs(standard.Length - (sweep.At(1250) - sweep.At(500))) < .001,
     "Bar should match the line through tempo changes");
@@ -330,6 +334,11 @@ Check(rules.CreateDifficultyCalculator(streamMap(250, 0)).Calculate().StarRating
     rules.CreateDifficultyCalculator(streamMap(125)).Calculate().StarRating > baseStars &&
     testCalculator.Calculate([noFail]).StarRating == baseStars, "Empty map, stream density and NF ratings");
 Check(testCalculator.CalculateTimed().Last().Attributes.StarRating == baseStars, "Final timed star rating");
+var fastCalculator = rules.CreateDifficultyCalculator(streamMap(75));
+var fastStars = fastCalculator.Calculate().StarRating;
+Check(Math.Round(baseStars, 2) == 2.45 && Math.Round(fastStars, 2) == 7.43 &&
+      fastCalculator.CalculateTimed().Last().Attributes.StarRating == fastStars,
+    "Easy stream should stay at 2.45 stars and dense stream should increase from 6.85 to 7.43");
 var chords = rules.CreateDifficultyCalculator(streamMap(250, 128, 2));
 var chordStars = chords.Calculate().StarRating;
 Check(chordStars > baseStars && chords.CalculateTimed().Last().Attributes.StarRating == chordStars,
@@ -475,6 +484,8 @@ partial class TestField() : Field(new Sweep(new()))
 partial class TestTarget(Pulse pulse) : Target(pulse)
 {
     public CircularProgress Ring => InternalChildren.OfType<CircularProgress>().Single();
+    public Circle Rim => this.ChildrenOfType<Circle>().First();
+    public Circle Core => this.ChildrenOfType<Circle>().Last();
     public float Diameter => DrawWidth * InternalChildren.Single(c => c.GetType() == typeof(Container)).Scale.X;
     public string Feedback => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.TopCentre).Text.ToString();
     public string Grade => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single(t => t.Origin == Anchor.Centre).Text.ToString();
@@ -533,6 +544,7 @@ partial class Smoke : osu.Framework.Game
         var outlined = traceNote(50, 0);
         var shortHold = traceNote(100, 400);
         var fullHold = traceNote(150, 2600);
+        var upwardTrace = traceNote(1950, 0);
         Scheduler.AddDelayed(() => shortHold.Press(Button.One), 450);
         Scheduler.AddDelayed(() =>
         {
@@ -591,6 +603,14 @@ partial class Smoke : osu.Framework.Game
             if (arcs.Length != 2 || arcs.Any(arc => arc.DrawWidth != arc.DrawHeight || arc.DrawWidth < 26) ||
                 stroke.DrawWidth <= arcs[0].DrawWidth || stroke.DrawHeight < 1)
                 throw new Exception("Mode icon should retain a round shape and a longer judgement line");
+            if (Math.Abs(stroke.DrawHeight / icon.DrawWidth - 8f / 90) > .0001f ||
+                arcs.Any(arc => Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - stroke.DrawHeight) > .001f))
+                throw new Exception("Icon arcs and judgement line should match the official outer stroke");
+            if (!a.Core.Colour.Equals(a.Ring.Colour) || !a.Core.Colour.Equals(outlined.ChildrenOfType<CircularProgress>().Single().Colour))
+                throw new Exception("Tap and Traceable ring should share the same sweep colour");
+            foreach (var special in new[] { gold, b, boundary })
+                if (!special.Rim.Colour.Equals(a.Ring.Colour) || special.Core.Colour.Equals(a.Core.Colour))
+                    throw new Exception("Chain and hold rims should show direction and keep their distinct cores");
             Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.GetType() == typeof(Container));
             if (headOf(first).Alpha != 1) throw new Exception("First TC note should be fully visible");
             foreach (var target in new[] { outlined, shortHold, fullHold })
@@ -701,6 +721,10 @@ partial class Smoke : osu.Framework.Game
         }, 1630);
         Scheduler.AddDelayed(() =>
         {
+            if (forgiving.Core.Colour.Equals(boundary.Rim.Colour) || !forgiving.Core.Colour.Equals(forgiving.Ring.Colour) ||
+                !forgiving.Core.Colour.Equals(upwardTrace.ChildrenOfType<CircularProgress>().Single().Colour))
+                throw new Exception("Next sweep should already be distinguishable before the line turns");
+            Console.WriteLine("PASS direction colours for taps, links, holds and Traceable across reversals");
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
         }, 1900);

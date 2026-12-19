@@ -10,7 +10,9 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-The white approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
+**Cyan means the judgement line will be moving up. Coral means it will be moving down.** Tap centres and approach circles show the direction at the note's start. A note right at a reversal uses the new direction. Chain links and holds show direction on their rims so you can still recognise their gold and purple centres.
+
+The approach circle closes on each note at the beat in all three views. The outline is softer in Scan. It starts closer to the note near the edge or in a crowd.
 
 Select **Hard Rock** for smaller notes with less time to react. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
 
@@ -59,6 +61,8 @@ These mods change visibility and scoring. The current star formula does not esti
 ## Star ratings
 
 Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
+
+The scale adds 15% to the portion of the rating above 3★. For example, 6★ becomes 6.45★ and 8★ becomes 8.75★. Ratings at or below 3★ stay unchanged.
 
 ## Score multipliers
 
