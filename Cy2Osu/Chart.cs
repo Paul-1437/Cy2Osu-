@@ -51,13 +51,14 @@ public sealed class Sweep
     public Rail HoldRail(double start, double end)
     {
         if (end <= start) return new Rail(At(start), At(start), false);
-        // Legacy beatmaps round timestamps to milliseconds. Include exact starts
-        // and ends as well as any reversal inside the hold.
-        double firstTurn = Math.Ceiling(BeatAt(start - .5) / beatsPerSweep);
-        if (firstTurn > BeatAt(end + .5) / beatsPerSweep)
+        // Require motion on both sides of a turn. Legacy timestamps are rounded
+        // to milliseconds, so a turn within half a millisecond of an endpoint counts as contact.
+        const double rounding = .5;
+        double firstTurn = Math.Floor(BeatAt(start + rounding) / beatsPerSweep) + 1;
+        if (firstTurn >= BeatAt(end - rounding) / beatsPerSweep)
             return new Rail(At(start), At(end), false);
 
-        bool down = phase(start + .5) < .5;
+        bool down = firstTurn % 2 != 0;
         return down ? new Rail(Margin, 1 - Margin, true) : new Rail(1 - Margin, Margin, true);
     }
 }

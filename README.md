@@ -124,7 +124,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
-- Ordinary holds span the distance the line travels between start and end. Holds starting, ending, or crossing at a sweep reversal use a full-height gold bar. Their rings advance with elapsed hold time.
+- A hold stays purple when the judgement line travels in one direction, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time.
 - Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
 - Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 

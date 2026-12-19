@@ -34,13 +34,28 @@ Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) <
 var standard = sweep.HoldRail(500, 1250);
 Check(!standard.Full && Math.Abs(standard.Length - (sweep.At(1250) - sweep.At(500))) < .001,
     "Bar should match the line through tempo changes");
-Check(sweep.HoldRail(1500, 1750).Full && sweep.HoldRail(1250, 1500).Full &&
-    sweep.HoldRail(1250, 1750).Full && sweep.HoldRail(2500, 2550).Full, "Boundary starts, ends and crossings");
+foreach (double turn in new[] { 1500d, 2500d })
+{
+    foreach (var (start, end) in new[] { (turn - 250, turn), (turn, turn + 250), (turn, turn + 1000) })
+    {
+        var rail = sweep.HoldRail(start, end);
+        Check(!rail.Full && rail.Start == sweep.At(start) && rail.End == sweep.At(end),
+            "A single-direction hold must keep its own endpoints even when it touches both boundaries");
+        using var bar = new HoldBar(sweep, new Pulse { StartTime = start, EndTime = end });
+        bar.SetProgress(1000, (start + end) / 2);
+        Check(!bar.Full && Math.Abs(bar.Height - rail.Length * 1000) < .01 &&
+            Math.Abs(bar.FilledHeight - bar.Height / 2) < .01, "Boundary contact keeps the ordinary hold fill");
+    }
+    Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
+        "Movement in both directions requires a gold hold");
+}
+Check(!sweep.HoldRail(1499.75, 1750).Full && !sweep.HoldRail(1250, 1500.25).Full,
+    "Half-millisecond timestamp rounding should count as touching the boundary");
 Check(!sweep.HoldRail(1520, 1690).Full && !sweep.HoldRail(1500, 1500).Full, "Ordinary holds and taps");
 using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 5500 }))
 {
     longBar.SetProgress(1000, 3500);
-    Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Boundary-to-boundary hold");
+    Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Multiple reversals during a hold");
     Check(longBar.FilledHeight == 0, "Yellow rail must not fill");
     longBar.SetProgress(1000, 5500);
     Check(longBar.FilledHeight == 0, "No column at completion");
