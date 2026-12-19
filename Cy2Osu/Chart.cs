@@ -22,19 +22,46 @@ public sealed class Sweep
             beats[i] = beats[i - 1] + (times[i] - times[i - 1]) / lengths[i - 1];
     }
 
-    public float At(double ms)
+    public double BeatAt(double ms)
     {
         int i = Array.BinarySearch(times, ms);
         if (i < 0) i = Math.Max(0, ~i - 1);
-        double beat = times.Length == 0 ? ms / 500 : beats[i] + (ms - times[i]) / lengths[i];
-        double phase = beat / 8 - Math.Floor(beat / 8);
-        return .08f + .84f * (float)(1 - Math.Abs(2 * phase - 1));
+        return times.Length == 0 ? ms / 500 : beats[i] + (ms - times[i]) / lengths[i];
+    }
+
+    private const float margin = .08f;
+    private const float travel = 1 - 2 * margin;
+    private const double beatsPerSweep = 4;
+
+    private double phase(double ms)
+    {
+        double cycle = BeatAt(ms) / (2 * beatsPerSweep);
+        return cycle - Math.Floor(cycle);
+    }
+
+    public float At(double ms) => margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
+
+    // Unfold the sweep at turnarounds. Subtracting the two Y positions would
+    // make a hold that ends at its starting height disappear.
+    public float HoldSpan(double start, double end)
+    {
+        float length = travel * (float)((BeatAt(end) - BeatAt(start)) / beatsPerSweep);
+        float y = At(start);
+        bool down = phase(start) < .5;
+        float room = down ? 1 - y : y;
+        if (length > room && room < .5f)
+        {
+            down = !down;
+            room = 1 - room;
+        }
+        return Math.Min(length, room) * (down ? 1 : -1);
     }
 }
 
 public class Pulse : HitObject, IHasDuration
 {
-    public float Lane, Height, AimLane;
+    public float Lane, Height;
+    public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
     public double EndTime { get; set; }
@@ -84,10 +111,11 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         });
         foreach (var chord in notes.GroupBy(n => n.StartTime))
         {
-            float centre = chord.Average(n => n.Lane);
+            if (chord.Count() == 1) continue;
+            var holds = chord.Where(n => n.Duration > 0).Select(n => n.Lane).ToArray();
             foreach (var n in chord)
             {
-                n.AimLane = centre;
+                n.ChordHoldLanes = holds;
                 n.ChordSize = chord.Count();
             }
         }

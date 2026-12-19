@@ -1,5 +1,6 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
@@ -20,8 +21,9 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
     private readonly HashSet<Button> down = [];
     private int mode;
     public float Aim { get; private set; }
-    public float Pin { get; private set; }
-    public float Scan => sweep.At(Time.Current);
+    public float Guide { get; private set; }
+    public Sweep Path { get; } = sweep;
+    public float Scan => Path.At(Time.Current);
     public Vector2 Mouse => ToLocalSpace(GetContainingInputManager().CurrentState.Mouse.Position);
     public bool CatchChains => mode == 0;
     private IEnumerable<Target> active => HitObjectContainer.AliveObjects.OfType<Target>();
@@ -40,7 +42,7 @@ public partial class Field(Sweep sweep) : Playfield, IKeyBindingHandler<Button>
         base.Update();
         float step = (float)Math.Clamp(Time.Elapsed / 360, 0, 1);
         Aim = Math.Clamp(mode == 2 ? Aim + step : Aim - step, 0, 1);
-        Pin = Math.Clamp(mode == 1 ? Pin + step : Pin - step, 0, 1);
+        Guide = Math.Clamp(mode == 1 ? Guide + step : Guide - step, 0, 1);
         var start = new Vector2(DrawWidth * .5f, DrawHeight * Scan);
         line.Position = Vector2.Lerp(start, Mouse, Aim);
         line.Size = new Vector2(DrawWidth * (1 - Aim), 3);
@@ -83,7 +85,11 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Masking = true, BorderThickness = 2, BorderColour = Color4.White,
         Colour = Color4.White, Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = .01f }
     };
-    private readonly Box fill = new() { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 8 };
+    private readonly Container head = new()
+    {
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both
+    };
+    private HoldBar bar;
     protected override double InitialLifetimeOffset => 850;
 
     [BackgroundDependencyLoader]
@@ -92,13 +98,26 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Size = new Vector2(2 * hitRadius);
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
-        AddRangeInternal([ring, new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White }, core, fill, count]);
+        head.Children = [ring, new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White }, core];
+        AddInternal(head);
+        if (HitObject.Duration > 0)
+            AddInternal(bar = new HoldBar(Field.Path, HitObject));
+        AddInternal(count);
     }
 
     private bool chain => HitObject.Chain && Field.CatchChains;
-    public bool Accepts(double now) => !Judged && held == null &&
-        Math.Abs(now - HitObject.StartTime) <= 85 &&
-        (HitObject.Duration == 0 && !HitObject.Chain || Field.Aim < .5f || (Position - Field.Mouse).Length <= hitRadius);
+    public bool Accepts(double now)
+    {
+        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > 85) return false;
+        if (Field.Aim < .5f || (HitObject.Duration == 0 && !HitObject.Chain)) return true;
+
+        var mouse = Field.Mouse;
+        if ((Position - mouse).Length <= hitRadius) return true;
+        // A single cursor can cover any of the simultaneous hold heads.
+        foreach (float lane in HitObject.ChordHoldLanes)
+            if ((new Vector2(lane * Field.DrawWidth, Position.Y) - mouse).Length <= hitRadius) return true;
+        return false;
+    }
 
     public void Press(Button key)
     {
@@ -131,26 +150,65 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         base.Update();
         if (Judged) return;
         float progress = (float)Math.Clamp(1 + (Time.Current - HitObject.StartTime) / InitialLifetimeOffset, 0, 1);
-        float x = HitObject.Lane + (HitObject.AimLane - HitObject.Lane) * Field.Aim;
-        Position = new Vector2(x * Field.DrawWidth,
-            (HitObject.Height + (Field.Scan - HitObject.Height) * Field.Pin) * Field.DrawHeight);
+        Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
         count.Alpha = Field.Aim;
-        ring.Alpha = Math.Max(Field.Pin, Field.Aim);
+        ring.Alpha = Math.Max(Field.Guide, Field.Aim);
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
-        Scale = new Vector2((chain ? .62f : 1) * bodyScale);
+        head.Scale = new Vector2((chain ? .62f : 1) * bodyScale);
         // Keep the approach ring closing steadily while the note grows inside it.
         ring.Scale = new Vector2((1 + (1 - progress) * 1.25f) / bodyScale);
         core.Colour = chain ? Color4.Gold : HitObject.Duration > 0 ? Color4.MediumPurple : Color4.Teal;
         Alpha = Math.Min(1, progress * 3);
-        fill.Height = held == null ? 0 : (Height - 8) * (float)Math.Clamp((Time.Current - HitObject.StartTime) / HitObject.Duration, 0, 1);
+        bar?.SetProgress(Field.DrawHeight, held.HasValue ? Time.Current : HitObject.StartTime);
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
     {
         if (state == ArmedState.Idle) { held = null; return; }
+        if (state == ArmedState.Hit) bar?.SetProgress(Field.DrawHeight, HitObject.EndTime);
+        if (bar == null) this.ScaleTo(state == ArmedState.Hit ? 1.4f : .6f, 150);
         this.FadeColour(state == ArmedState.Hit ? Color4.Aquamarine : Color4.Red, 60)
-            .ScaleTo(state == ArmedState.Hit ? 1.4f : .6f, 150).FadeOut(150).Expire();
+            .FadeOut(150).Expire();
+    }
+}
+
+// The rail is a sibling of the growing head so its endpoints never move.
+public partial class HoldBar : Container
+{
+    private readonly Sweep path;
+    private readonly double startBeat, durationBeats;
+    private readonly float span;
+    private readonly Box fill = new()
+    {
+        Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 28, Colour = Color4.Aquamarine
+    };
+    public float FilledHeight => fill.Height;
+
+    public HoldBar(Sweep path, Pulse note)
+    {
+        this.path = path;
+        startBeat = path.BeatAt(note.StartTime);
+        durationBeats = path.BeatAt(note.EndTime) - startBeat;
+        span = path.HoldSpan(note.StartTime, note.EndTime);
+        Anchor = Anchor.Centre;
+        Origin = Anchor.TopCentre;
+        Width = 36;
+        Rotation = span < 0 ? 180 : 0;
+        Children =
+        [
+            new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("DAC9FF") },
+            new Box { RelativeSizeAxes = Axes.Y, X = 3, Width = 30, Colour = Colour4.FromHex("6342AB") },
+            fill,
+            new Box { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Width = 42, Height = 5 },
+            new Box { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 42, Height = 4 }
+        ];
+    }
+
+    public void SetProgress(float fieldHeight, double time)
+    {
+        Height = Math.Abs(span) * fieldHeight;
+        fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
     }
 }
