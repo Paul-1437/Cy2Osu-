@@ -15,8 +15,9 @@ namespace osu.Game.Rulesets.Cy2Osu;
 
 public class Cy2Ruleset : Ruleset
 {
+    public const string Name = "cy2osu";
     public override string Description => "Cy2Osu!";
-    public override string ShortName => "cy2osu";
+    public override string ShortName => Name;
     public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
     public override Drawable CreateIcon() => new Cy2Icon();
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap map) => new ChartConverter(map, this);
@@ -96,6 +97,13 @@ public partial class Controls(RulesetInfo info) : RulesetInputManager<Button>(in
 public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> mods)
     : DrawableRuleset<Pulse>(ruleset, map, mods)
 {
+    protected override void LoadComplete()
+    {
+        base.LoadComplete();
+        if (this.FindClosestParent<osu.Game.Screens.Play.Player>() is { } player)
+            Cy2ResultsIcon.Attach(player);
+    }
+
     public override PlayfieldAdjustmentContainer CreatePlayfieldAdjustmentContainer() => new Frame();
     protected override osu.Game.Input.Handlers.ReplayInputHandler CreateReplayInputHandler(osu.Game.Replays.Replay replay)
         => new AutoInput(replay, x => new Vector2(x * Playfield.DrawWidth, Playfield.DrawHeight * .5f));
