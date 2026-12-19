@@ -18,7 +18,9 @@ The approach circle closes on each note at the beat in all three views. The outl
 
 When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Unplayed notes fade out over 240 ms after their hit window closes.
 
-Select **Hard Rock** for smaller notes with less time to react. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
+Song select shows **Taps**, **Short Holds** and **Long Holds** for the converted difficulty. Taps include chain links. A hold counts as long if the judgement line reverses during it. The three counts add up to the number of playable notes.
+
+Select **Hard Rock** for smaller notes, shorter previews and osu!standard's Hard Rock accuracy adjustment. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
 
 | Setting | Note diameter | Appears before the beat | Fade-in |
 | --- | ---: | ---: | ---: |
@@ -93,7 +95,15 @@ Changing playback speed or adding extra lives beyond the default updates the mul
 
 Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
 
-Each note uses lazer's judgement effects, with osu!standard's Argon animations by default. A press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh** at the default difficulty. A note left unplayed shows **Miss**. Taps show **Early** in blue or **Late** in orange with the difference in milliseconds. Taps within 15 ms show **On time**.
+Each note uses lazer's judgement effects, with osu!standard's Argon animations by default. Hover over **Accuracy** in song select to see the timing windows for the current map and mods. Cy2Osu! uses osu!standard's Great, Ok and Meh windows for **Perfect**, **Good** and **Meh** respectively. Higher Accuracy (OD) gives you less time. These limits apply equally to early and late presses at normal speed.
+
+| Accuracy | Perfect | Good | Meh |
+| --- | ---: | ---: | ---: |
+| 5 | ±49.5 ms | ±99.5 ms | ±149.5 ms |
+| 6 | ±43.5 ms | ±91.5 ms | ±139.5 ms |
+| 10 | ±19.5 ms | ±59.5 ms | ±99.5 ms |
+
+A note left unplayed shows **Miss**. Taps show **Early** in blue or **Late** in orange with the difference in milliseconds. Taps within 15 ms show **On time**.
 
 For all holds, the first press shows only **Early** or **Late**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
 
@@ -105,7 +115,7 @@ For all holds, the first press shows only **Early** or **Late**. A press exactly
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For a short hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+For a short hold, press at the round head and hold until the mint fill reaches the far end of the rounded box. For a long hold, press when the line reaches the gold head. The striped bar widens on contact and narrows as you hold. Release when the ring closes and the bar returns to its starting width.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 

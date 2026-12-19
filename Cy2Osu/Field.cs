@@ -188,7 +188,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         showTiming(offset);
         if (HitObject.Duration > 0)
         {
-            pressedAt = Math.Max(Time.Current, HitObject.StartTime);
+            pressedAt = Time.Current;
             held = key;
         }
         else ApplyResult(pressGrade);
@@ -218,7 +218,8 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (Judged || held != key) return;
         double now = Time.Current;
         updateHold(now);
-        ApplyResult(now >= HitObject.EndTime ? pressGrade : EarlyReleaseGrade(pressGrade, (now - pressedAt) / HitObject.Duration));
+        double heldMs = now - Math.Max(pressedAt, HitObject.StartTime);
+        ApplyResult(now >= HitObject.EndTime ? pressGrade : EarlyReleaseGrade(pressGrade, heldMs / HitObject.Duration));
         held = null;
     }
 
@@ -270,7 +271,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         ring.InnerRadius = 5.2f * fit / Math.Max(1, ring.Width);
         bool showRing = traceable || (progress < 1 && !held.HasValue);
         ring.Alpha = !showRing ? 0 : traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim);
-        if (bar != null) bar.Scale = new Vector2(fit, 1);
         core.Colour = bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour;
         Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
@@ -280,6 +280,17 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     {
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
+        // Expand about the centre on contact, then return to normal width at the tail.
+        // Animate the entire striped rail together without moving its endpoints.
+        float widthScale = 1;
+        if (bar.Full && held.HasValue && time > pressedAt && time < HitObject.EndTime)
+        {
+            double duration = HitObject.EndTime - pressedAt;
+            double attack = Math.Min(120, duration / 3);
+            double t = Math.Min((time - pressedAt) / attack, (HitObject.EndTime - time) / (duration - attack));
+            widthScale += .5f * (float)(t * t * (3 - 2 * t));
+        }
+        bar.Scale = new Vector2(viewportFit * widthScale, 1);
         if (holdProgress != null)
             holdProgress.Progress = Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
     }
@@ -297,6 +308,8 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             if (bar != null) bar.Alpha = 1;
             return;
         }
+        if (bar?.Full == true && bar.Scale.X > viewportFit)
+            bar.ScaleTo(new Vector2(viewportFit, 1), 90, Easing.OutQuad);
         if (state == ArmedState.Miss)
         {
             // Fade the entire unplayed note together, including the rail and Traceable outlines.

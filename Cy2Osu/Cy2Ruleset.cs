@@ -19,7 +19,31 @@ public class Cy2Ruleset : Ruleset
     public override string Description => "Cy2Osu!";
     public override string ShortName => Name;
     public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;
-    public override Drawable CreateIcon() => new Cy2Icon();
+    public override Drawable CreateIcon() => new Cy2Icon(enlarge: true);
+
+    public override IEnumerable<RulesetBeatmapAttribute> GetBeatmapAttributesForDisplay(IBeatmapInfo beatmap, IReadOnlyCollection<Mod> mods)
+    {
+        foreach (var attribute in base.GetBeatmapAttributesForDisplay(beatmap, mods))
+        {
+            if (attribute.Acronym != "OD")
+            {
+                yield return attribute;
+                continue;
+            }
+
+            var windows = new PulseWindows(attribute.AdjustedValue);
+            // The gameplay clock already accounts for speed. Show wall-clock time in the tooltip.
+            double rate = osu.Game.Utils.ModUtils.CalculateRateWithMods(mods);
+            yield return new RulesetBeatmapAttribute(attribute.Label, attribute.Acronym,
+                attribute.OriginalValue, attribute.AdjustedValue, attribute.MaxValue)
+            {
+                AdditionalMetrics = new[] { HitResult.Perfect, HitResult.Good, HitResult.Meh }
+                    .Select(result => new RulesetBeatmapAttribute.AdditionalMetric(
+                        $"{result} hit window", $"±{windows.WindowFor(result) / rate:0.#} ms", null)).ToArray()
+            };
+        }
+    }
+
     public override IBeatmapConverter CreateBeatmapConverter(IBeatmap map) => new ChartConverter(map, this);
     public override DifficultyCalculator CreateDifficultyCalculator(IWorkingBeatmap map) => new Cy2DifficultyCalculator(RulesetInfo, map);
     public override ScoreMultiplierCalculator CreateScoreMultiplierCalculator(ScoreMultiplierContext context)

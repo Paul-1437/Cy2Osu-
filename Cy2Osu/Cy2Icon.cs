@@ -13,7 +13,7 @@ public sealed partial class Cy2Icon : CompositeDrawable
     private const float gap = 5f / 90;
     private const float arcHeight = (diameter - stroke) / 2 - gap;
 
-    public Cy2Icon()
+    public Cy2Icon(bool enlarge = false)
     {
         // ConstrainedIconContainer needs a non-zero intrinsic size to scale the icon.
         Size = new Vector2(32);
@@ -21,6 +21,8 @@ public sealed partial class Cy2Icon : CompositeDrawable
         {
             Anchor = Anchor.Centre, Origin = Anchor.Centre,
             RelativeSizeAxes = Axes.Both, FillMode = FillMode.Fit,
+            // Enlarge the drawing inside the toolbar slot without changing button spacing.
+            Scale = new Vector2(enlarge ? 1.1f : 1),
             Children =
             [
                 arc(Anchor.TopCentre),

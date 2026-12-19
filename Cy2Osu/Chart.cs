@@ -77,7 +77,7 @@ public class Pulse : HitObject, IHasDuration
     public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
-    public double HitRadiusMs => HitWindows?.WindowFor(HitResult.Meh) ?? PulseWindows.Radius;
+    public double HitRadiusMs => HitWindows?.WindowFor(HitResult.Meh) ?? PulseWindows.DefaultRadius;
     public double EndTime { get; set; }
     public double Duration { get => EndTime - StartTime; set => EndTime = StartTime + value; }
     public override Judgement CreateJudgement() => new Judgement();
@@ -87,34 +87,54 @@ public class Pulse : HitObject, IHasDuration
 // Lazer's HUD discovers the meter range from the playable hit objects.
 public sealed class PulseWindows : HitWindows
 {
-    public const double Radius = 85;
-    private readonly double perfect = 30, good = 60, meh = Radius;
+    private readonly OsuHitWindows standard = new();
+    public static readonly double DefaultRadius = new PulseWindows().WindowFor(HitResult.Meh);
 
-    public PulseWindows(float? accuracy = null)
-    {
-        if (accuracy == null) return;
-        var standard = new OsuHitWindows();
-        standard.SetDifficulty(accuracy.Value);
-        perfect = standard.WindowFor(HitResult.Great);
-        good = standard.WindowFor(HitResult.Ok);
-        meh = standard.WindowFor(HitResult.Meh);
-    }
+    public PulseWindows(double accuracy = 5) => SetDifficulty(accuracy);
 
     public override bool IsHitResultAllowed(HitResult result) => result is HitResult.Miss or HitResult.Meh or HitResult.Good or HitResult.Perfect;
-    public override void SetDifficulty(double difficulty) { }
+    public override void SetDifficulty(double difficulty) => standard.SetDifficulty(difficulty);
     public override double WindowFor(HitResult result) => result switch
     {
-        HitResult.Perfect => perfect,
-        HitResult.Good => good,
-        HitResult.Meh or HitResult.Miss => meh,
+        HitResult.Perfect => standard.WindowFor(HitResult.Great),
+        HitResult.Good => standard.WindowFor(HitResult.Ok),
+        HitResult.Meh or HitResult.Miss => standard.WindowFor(result),
         _ => 0
     };
+}
+
+public sealed class Cy2Beatmap : Beatmap<Pulse>
+{
+    public override IEnumerable<BeatmapStatistic> GetStatistics()
+    {
+        var sweep = new Sweep(ControlPointInfo);
+        int taps = 0, shortHolds = 0, longHolds = 0;
+        foreach (var note in HitObjects)
+        {
+            if (note.Duration <= 0) taps++;
+            else if (sweep.HoldRail(note.StartTime, note.EndTime).Full) longHolds++;
+            else shortHolds++;
+        }
+
+        int total = Math.Max(1, HitObjects.Count);
+        yield return statistic("Taps", taps, BeatmapStatisticsIconType.Circles);
+        yield return statistic("Short Holds", shortHolds, BeatmapStatisticsIconType.Sliders);
+        yield return statistic("Long Holds", longHolds, BeatmapStatisticsIconType.Spinners);
+
+        BeatmapStatistic statistic(string name, int count, BeatmapStatisticsIconType icon) => new()
+        {
+            Name = name, Content = count.ToString(), BarDisplayLength = (float)count / total,
+            CreateIcon = () => new BeatmapStatisticIcon(icon)
+        };
+    }
 }
 
 public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter<Pulse>(source, ruleset)
 {
     public NoteAppearance Appearance { get; set; } = NoteAppearance.Normal;
-    public PulseWindows Windows { get; set; } = new();
+    public PulseWindows Windows { get; set; } = new(source.Difficulty.OverallDifficulty);
+
+    protected override Beatmap<Pulse> CreateBeatmap() => new Cy2Beatmap();
 
     public override bool CanConvert() => Beatmap.HitObjects.All(h => h is ManiaHitObject or IHasPosition);
 

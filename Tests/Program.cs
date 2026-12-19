@@ -114,16 +114,21 @@ Check(chordReplay.Frames.Cast<ActionFrame>().Any(f => f.Keys.Count == 5 && !f.Ke
 Console.WriteLine("PASS fade, boundary bars, chord cap and simultaneous hold autoplay");
 
 var windows = new PulseWindows();
-var forgivingWindows = new PulseWindows(2);
-foreach (int sign in new[] { -1, 1 })
+var referenceWindows = new osu.Game.Rulesets.Osu.Scoring.OsuHitWindows();
+foreach (double od in new[] { -10d, 0, 2, 5, 6, 6.7, 8, 10, 11 })
 {
-    Check(windows.ResultFor(sign * 30) == HitResult.Perfect, "Perfect limit");
-    Check(windows.ResultFor(sign * 31) == HitResult.Good && windows.ResultFor(sign * 60) == HitResult.Good, "Good window");
-    Check(windows.ResultFor(sign * 61) == HitResult.Meh && windows.ResultFor(sign * 85) == HitResult.Meh, "Meh window");
-    Check(windows.ResultFor(sign * 86) == HitResult.None, "Outside window");
-    Check(forgivingWindows.ResultFor(sign * 120) == HitResult.Good &&
-          forgivingWindows.ResultFor(sign * 150) == HitResult.Meh &&
-          forgivingWindows.ResultFor(sign * 180) == HitResult.None, "Relaxed accuracy windows");
+    referenceWindows.SetDifficulty(od);
+    windows.SetDifficulty(od);
+    for (double offset = -401; offset <= 401; offset += .5)
+    {
+        var expectedGrade = referenceWindows.ResultFor(offset) switch
+        {
+            HitResult.Great => HitResult.Perfect,
+            HitResult.Ok => HitResult.Good,
+            var other => other
+        };
+        Check(windows.ResultFor(offset) == expectedGrade, $"Standard windows at OD {od}, offset {offset}");
+    }
 }
 
 static void checkSpacing(List<Pulse> notes, Sweep sweep)
@@ -346,6 +351,36 @@ FlatWorkingBeatmap streamMap(int interval, int count = 64, int chordSize = 1)
     return new FlatWorkingBeatmap(source);
 }
 var streamTest = streamMap(250);
+var selected = new Beatmap();
+selected.BeatmapInfo.Ruleset = osuStandard.RulesetInfo;
+selected.Difficulty.OverallDifficulty = 6;
+for (int i = 0; i < 5; i++)
+    selected.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.HitCircle { StartTime = 100 });
+selected.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.Spinner { StartTime = 1500, EndTime = 2000 });
+selected.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.Spinner { StartTime = 3500, EndTime = 4500 });
+var selectedMap = new FlatWorkingBeatmap(selected);
+var stats = selectedMap.GetPlayableBeatmap(rules.RulesetInfo, []).GetStatistics().ToArray();
+Check(stats.Select(s => s.Name.ToString()).SequenceEqual(["Taps", "Short Holds", "Long Holds"]) &&
+      stats.Select(s => s.Content).SequenceEqual(["4", "1", "1"]) &&
+      Math.Abs(stats.Sum(s => s.BarDisplayLength.Value) - 1) < .001,
+    "Song select should count converted notes after trimming the chord and distinguish boundary contact from crossing");
+Check(streamMap(250, 0).GetPlayableBeatmap(rules.RulesetInfo, []).GetStatistics().All(s =>
+    s.Content == "0" && s.BarDisplayLength == 0), "Empty map statistics");
+foreach (Mod[] enabled in new Mod[][] { [], [easy], [new Cy2ModHardRock()], [da], [relaxed], [hpOnly], [twice] })
+{
+    var playable = selectedMap.GetPlayableBeatmap(rules.RulesetInfo, enabled);
+    var accuracy = rules.GetBeatmapAttributesForDisplay(selected.BeatmapInfo, enabled).Single(a => a.Acronym == "OD");
+    if (enabled.Length == 0)
+        Check(accuracy.AdjustedValue == 6 && accuracy.AdditionalMetrics.Select(m => m.Value.ToString())
+            .SequenceEqual(["±43.5 ms", "±91.5 ms", "±139.5 ms"]), "OD 6 tooltip");
+    referenceWindows.SetDifficulty(accuracy.AdjustedValue);
+    Check(accuracy.AdjustedValue == playable.Difficulty.OverallDifficulty && accuracy.AdditionalMetrics.Length == 3 &&
+        playable.HitObjects.All(n => n.HitWindows.WindowFor(HitResult.Perfect) == referenceWindows.WindowFor(HitResult.Great) &&
+            n.HitWindows.WindowFor(HitResult.Good) == referenceWindows.WindowFor(HitResult.Ok) &&
+            n.HitWindows.WindowFor(HitResult.Meh) == referenceWindows.WindowFor(HitResult.Meh)),
+        $"Displayed OD {accuracy.AdjustedValue} and gameplay OD {playable.Difficulty.OverallDifficulty} must agree ({enabled.FirstOrDefault()?.Acronym})");
+}
+Console.WriteLine("PASS song select counts, native hit windows and adjusted Accuracy");
 double drain(Cy2ModDifficultyAdjust adjust)
 {
     var playable = streamTest.GetPlayableBeatmap(rules.RulesetInfo, [adjust]);
@@ -362,9 +397,9 @@ Check(rules.CreateDifficultyCalculator(streamMap(250, 0)).Calculate().StarRating
 Check(testCalculator.CalculateTimed().Last().Attributes.StarRating == baseStars, "Final timed star rating");
 var fastCalculator = rules.CreateDifficultyCalculator(streamMap(75));
 var fastStars = fastCalculator.Calculate().StarRating;
-Check(Math.Round(baseStars, 2) == 2.45 && Math.Round(fastStars, 2) == 7.43 &&
+Check(Math.Round(baseStars, 2) == 2.29 && Math.Round(fastStars, 2) == 6.90 &&
       fastCalculator.CalculateTimed().Last().Attributes.StarRating == fastStars,
-    "Easy stream should stay at 2.45 stars and dense stream should increase from 6.85 to 7.43");
+    $"OD 5 stream ratings should be 2.29 and 6.90, got {baseStars:F2} and {fastStars:F2}");
 var chords = rules.CreateDifficultyCalculator(streamMap(250, 128, 2));
 var chordStars = chords.Calculate().StarRating;
 Check(chordStars > baseStars && chords.CalculateTimed().Last().Attributes.StarRating == chordStars,
@@ -375,7 +410,7 @@ custom.ExtendedLimits.Value = true;
 custom.ApproachRate.Value = 11;
 var fastNotes = (Beatmap<Pulse>)streamTest.GetPlayableBeatmap(rules.RulesetInfo, [custom]);
 Check(fastNotes.HitObjects.All(n => n.Appearance.Approach == 300 && n.Appearance.FadeIn < 300 &&
-    n.HitRadiusMs == 85) && testCalculator.Calculate([custom]).StarRating > baseStars,
+    n.HitRadiusMs == PulseWindows.DefaultRadius) && testCalculator.Calculate([custom]).StarRating > baseStars,
     "AR 11 shortens warning and fade without changing accuracy");
 custom.ApproachRate.Value = null;
 custom.OverallDifficulty.Value = 11;
@@ -421,11 +456,11 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
         eased.Difficulty.ApproachRate == nativeDifficulty.ApproachRate, "Easy difficulty and column count");
     Check(eased.HitObjects.Count == notes.Count && eased.HitObjects.Zip(notes).All(pair =>
         pair.First.Diameter == 164 && pair.First.Appearance.Approach > normal.Approach &&
-        pair.First.HitRadiusMs > pair.Second.HitRadiusMs && pair.First.StartTime == pair.Second.StartTime &&
+        pair.First.HitRadiusMs >= pair.Second.HitRadiusMs && pair.First.StartTime == pair.Second.StartTime &&
         pair.First.EndTime == pair.Second.EndTime), "Easy note size, timing and hold duration");
     var hpMap = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hpOnly]);
     Check(hpMap.Difficulty.DrainRate == 3 && hpMap.HitObjects.All(n =>
-        n.Appearance == normal && n.HitRadiusMs == 85), "HP alone must preserve timing and appearance");
+        n.Appearance == normal && n.HitRadiusMs == notes[0].HitRadiusMs), "HP alone must preserve timing and appearance");
     foreach (var adjust in new[] { da, relaxed })
     {
         var adjusted = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [adjust]);
@@ -467,6 +502,18 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
         && n.Duration >= 0), "Invalid converted note");
     Check(notes.GroupBy(n => n.StartTime).All(g => g.Count() <= 4), "Chord overflow");
     var pathSweep = new Sweep(map.ControlPointInfo);
+    var counts = map.GetStatistics().Select(s => int.Parse(s.Content)).ToArray();
+    int longCount = notes.Count(n => pathSweep.HoldRail(n.StartTime, n.EndTime).Full);
+    int tapCount = notes.Count(n => n.Duration == 0);
+    Check(counts.SequenceEqual([tapCount, notes.Count - tapCount - longCount, longCount]),
+        "Song select counts should match playable notes");
+    foreach (var variant in new[] { map, hard, eased })
+    {
+        referenceWindows.SetDifficulty(variant.Difficulty.OverallDifficulty);
+        Check(variant.HitObjects.All(n => n.HitWindows.WindowFor(HitResult.Perfect) == referenceWindows.WindowFor(HitResult.Great) &&
+            n.HitWindows.WindowFor(HitResult.Good) == referenceWindows.WindowFor(HitResult.Ok) &&
+            n.HitRadiusMs == referenceWindows.WindowFor(HitResult.Meh)), "Native OD windows on every converted note");
+    }
     checkSpacing(notes, pathSweep);
     checkSpacing(eased.HitObjects, pathSweep);
     foreach (var n in notes.Where(n => n.Duration > 0))
@@ -481,8 +528,9 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     chains += notes.Count(n => n.Chain);
     dropped += raw.HitObjects.Count - notes.Count;
     using var stage = new Stage(rules, map, []);
-    Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == 30 &&
-          stage.FirstAvailableHitWindows.WindowFor(HitResult.Miss) == 85, "HUD timing range");
+    referenceWindows.SetDifficulty(map.Difficulty.OverallDifficulty);
+    Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == referenceWindows.WindowFor(HitResult.Great) &&
+          stage.FirstAvailableHitWindows.WindowFor(HitResult.Meh) == referenceWindows.WindowFor(HitResult.Meh), "HUD timing range");
     Check(stage.Playfield is Field, "Playfield creation");
 }
 if (stars.Count > 0) Console.WriteLine($"PASS star ratings {stars.Min():F2} to {stars.Max():F2} and DA gameplay settings");
@@ -566,7 +614,8 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             var slot = badge.ChildrenOfType<ConstrainedIconContainer>().Single();
-            if (slot.Icon is not Cy2Icon icon || !icon.IsLoaded || icon.DrawWidth * icon.Scale.X <= 0)
+            if (slot.Icon is not Cy2Icon icon || !icon.IsLoaded || icon.DrawWidth * icon.Scale.X <= 0 ||
+                icon.ChildrenOfType<Circle>().Single().Parent.Scale.X != 1)
                 throw new Exception("Missing Cy2Osu! result icon");
             Console.WriteLine("PASS native difficulty badge with the Cy2Osu! icon");
         }, 200);
@@ -584,7 +633,7 @@ partial class Smoke : osu.Framework.Game
             notes.Add(new TestTarget(note));
             misses.Add(notes.Last());
         }
-        double deadline = start - Time.Current + PulseWindows.Radius;
+        double deadline = start - Time.Current + PulseWindows.DefaultRadius;
         Scheduler.AddDelayed(() =>
         {
             if (notes.Any(t => t.Result.Type != HitResult.Miss || t.Alpha is <= 0 or >= 1 || t.Ring.Scale.X != 1))
@@ -695,8 +744,7 @@ partial class Smoke : osu.Framework.Game
             var note = new Pulse { StartTime = start + offset, EndTime = start + offset + length,
                 Lane = lane, Height = field.Path.At(start + offset), Chain = chain };
             if (hardRock) new Cy2ModHardRock().ApplyToHitObject(note);
-            if (od.HasValue) note.HitWindows = new PulseWindows(od);
-            note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { OverallDifficulty = od ?? 5 });
             var target = new TestTarget(note);
             field.Add(target);
             return target;
@@ -716,6 +764,7 @@ partial class Smoke : osu.Framework.Game
         float approachDiameter = 0;
         float scanRing = 0;
         float barLength = 0;
+        float restingWidth = 0;
         void checkFixed()
         {
             if (sustained.X != sustained.HitObject.Lane * field.DrawWidth ||
@@ -731,6 +780,8 @@ partial class Smoke : osu.Framework.Game
             var iconLine = icon.ChildrenOfType<Circle>().Single();
             float scaled = icon.DrawWidth * icon.Scale.X;
             float standardSize = standardIcon.DrawWidth * standardIcon.Scale.X;
+            if (Math.Abs(iconLine.Parent.Scale.X - 1.1f) > .001f || slot.Masking)
+                throw new Exception("The enlarged menu icon must fit without clipping");
             if (!float.IsFinite(scaled + standardSize) || Math.Abs(scaled - slot.DrawHeight) > .01f ||
                 Math.Abs(scaled - standardSize) > .01f || iconLine.DrawWidth != icon.DrawWidth)
                 throw new Exception($"Toolbar strikethrough should span the osu!standard slot ({scaled} vs {standardSize})");
@@ -774,6 +825,7 @@ partial class Smoke : osu.Framework.Game
                 || boundary.Alpha is <= 0 or >= 1 || boundary.Progress != 0)
                 throw new Exception($"Expected fading full-height hold, got {boundary.Alpha}, {boundary.Bar.DrawHeight}");
             barLength = sustained.Bar.DrawHeight;
+            restingWidth = boundary.Bar.Scale.X;
             if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
                 throw new Exception("Expected 3x duration bar before key press");
             var limits = field.Limits;
@@ -828,6 +880,12 @@ partial class Smoke : osu.Framework.Game
         }, 600);
         Scheduler.AddDelayed(() =>
         {
+            if (Math.Abs(boundary.Bar.Scale.X / restingWidth - 1.5f) > .01f ||
+                boundary.Bar.Scale.Y != 1 || b.Bar.Scale.X != restingWidth)
+                throw new Exception("Only the long hold should widen on press, without stretching vertically");
+        }, 725);
+        Scheduler.AddDelayed(() =>
+        {
             if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Short hold lost its column");
             field.CheckJudgement(b, HitResult.Perfect);
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
@@ -851,7 +909,7 @@ partial class Smoke : osu.Framework.Game
             checkFixed();
             if ((tap.Position - field.Mouse).Length <= 42) throw new Exception("Expected distant cursor");
             keyboard.Key(Key.X);
-        }, 1290);
+        }, 1320);
         Scheduler.AddDelayed(() =>
         {
             field.CheckJudgement(tap, HitResult.Good);
@@ -863,8 +921,8 @@ partial class Smoke : osu.Framework.Game
             Console.WriteLine("PASS early, on time, late and native judgement offsets");
             Console.WriteLine("PASS distant cursor tap in Aim");
             Console.WriteLine("PASS gold tap, note growth, full-width line, mixed keyboard chord, release, hold, mode transitions");
-        }, 1350);
-        Scheduler.AddDelayed(() => keyboard.Key(Key.A), 1470);
+        }, 1370);
+        Scheduler.AddDelayed(() => keyboard.Key(Key.A), 1520);
         Scheduler.AddDelayed(() =>
         {
             field.CheckJudgement(edgeTap, HitResult.Meh);
@@ -883,6 +941,8 @@ partial class Smoke : osu.Framework.Game
             Console.WriteLine("PASS blue and teal taps, white outlines for taps, links, holds and Traceable");
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
+            if (boundary.Bar.Scale.X / restingWidth is not (> 1.2f and < 1.35f))
+                throw new Exception("The long hold should narrow smoothly during the hold");
         }, 1900);
         Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 2450);
         Scheduler.AddDelayed(() =>
@@ -896,6 +956,7 @@ partial class Smoke : osu.Framework.Game
             if (!boundary.IsHit || boundary.Progress != 1 || boundary.Bar.FilledHeight != 0)
                 throw new Exception("Yellow hold should complete the circle");
             field.CheckJudgement(boundary, HitResult.Perfect);
+            if (boundary.Bar.Scale.X != restingWidth) throw new Exception("Long hold should return to its original width");
             keyboard.ReleaseKey(Key.P);
             Console.WriteLine("PASS normal and HR timing, short column, yellow ring at 0%, 50% and 100%");
             Exit();
