@@ -142,6 +142,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     private static readonly Colour4 upward = Colour4.FromHex("366F9D");
     private static readonly Colour4 downward = Colour4.FromHex("43877E");
     private Colour4 directionColour;
+    private Colour4? currentColour;
     private float viewportFit => Field.ViewportFit;
     internal float DisplayDiameter => HitObject.Diameter * viewportFit;
     private float hitRadius => DisplayDiameter / 2;
@@ -190,16 +191,15 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         // Use the note's beat so upcoming notes keep their colour through a reversal.
         directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
         head.Children = [rim, core];
+        if (!traceable) head.Add(inner = new Circle
+        {
+            Anchor = Anchor.Centre, Origin = Anchor.Centre,
+            RelativeSizeAxes = Axes.Both, Size = new Vector2(.46f)
+        });
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
         if (bar != null)
         {
             if (bar.Full) AddInternal(bar);
-            else if (!traceable) head.Add(inner = new Circle
-            {
-                Anchor = Anchor.Centre, Origin = Anchor.Centre,
-                RelativeSizeAxes = Axes.Both,
-                Colour = bar.InnerColour
-            });
             if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
@@ -338,8 +338,19 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
         updateRing(headScale * Width, remaining, approachOpacity);
-        core.Colour = HitObject.RhythmColour ?? (bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour);
+        updateColours(HitObject.RhythmColour ?? (bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour));
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
+    }
+
+    private void updateColours(Colour4 colour)
+    {
+        // A chain can change colour mid-approach when the view changes.
+        if (currentColour == colour) return;
+        currentColour = colour;
+        core.Colour = colour.Opacity(1f);
+        if (inner == null) return;
+        var hsv = colour.ToHSV();
+        inner.Colour = Colour4.FromHSV(hsv.X, hsv.Y * .5f, Math.Min(1f, hsv.Z * 1.5f), 1);
     }
 
     private static float ease(float from, float to, double fraction)
@@ -362,7 +373,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         ring.InnerRadius = 5.2f * viewportFit / Math.Max(1, ring.Width);
         bool showRing = traceable || (remaining > 0 && !held.HasValue);
         if (hideRing || StartScale.HasValue || HitObject.PracticeBeatLength.HasValue) showRing = false;
-        ring.Alpha = !showRing ? 0 : opacity * (traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim));
+        ring.Alpha = showRing ? opacity : 0;
     }
 
     private void updateHold(double time)
@@ -370,7 +381,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
         // Keep the tail visible even on holds shorter than the centre's usual radius.
-        if (inner != null)
+        if (!bar.Full && inner != null)
             inner.Size = new Vector2(Math.Min(.46f, 1.2f * bar.Height / Math.Max(1, Width * head.Scale.X)));
         // Short pills fade at a fixed width. Neither animation moves the endpoints.
         bar.Scale = new Vector2(viewportFit * (bar.Full ? longHoldScale() : 1), 1);
@@ -416,6 +427,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         bool finishSqueeze = bar?.Full == true && bar.Scale.X > viewportFit * thinScale;
         if (finishSqueeze)
             bar.ScaleTo(new Vector2(viewportFit * thinScale, 1), 160, Easing.InOutSine);
+        if (bar?.Full == false && pressGrade != HitResult.None)
+        {
+            // Even an early release that scores Miss was pressed. Keep only its feedback.
+            head.Alpha = bar.Alpha = count.Alpha = ring.Alpha = 0;
+            this.Delay(NoteLayout.Feedback).Expire();
+            return;
+        }
         if (state == ArmedState.Miss || (HitObject.Chain && Result.Type == HitResult.Meh && pressGrade == HitResult.None))
         {
             // Fade the entire unplayed note together, including the rail and Traceable outlines.
@@ -453,7 +471,6 @@ public partial class HoldBar : Container
     private readonly float headY;
     public bool Full => rail.Full;
     public Colour4 HeadColour { get; }
-    internal Colour4 InnerColour { get; }
     private readonly Box fill, remaining;
     public float FilledHeight => fill?.Height ?? 0;
 
@@ -498,7 +515,6 @@ public partial class HoldBar : Container
         // Split the track at the sweep so the two translucent colours never stack.
         Masking = true;
         var hsv = HeadColour.ToHSV();
-        InnerColour = Colour4.FromHSV(hsv.X, hsv.Y, Math.Min(1f, hsv.Z * 1.25f), 1);
         remaining = new Box
         {
             Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre,

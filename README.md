@@ -14,7 +14,7 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Guided and Aim. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal keep their gold centres.
+**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. Both circles are fully opaque between fades.
 
 The approach ring starts at 1.5 times the note's initial radius and expands until the last 110 ms before the beat. It then contracts quickly into the note. The note itself stays full-sized or continues growing. Near the edge or in a crowd, the ring expands only as far as the available space allows.
 
@@ -142,7 +142,7 @@ Short and long holds show **EARLY** or **LATE** only when the first press earns 
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width. Their rounded white bars reach 75% opacity. The fill uses the note colour with 50% less saturation and 40% more brightness. The smaller circle inside the progress ring is 25% brighter than the note. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
+For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width and fade out only if left unpressed. Once pressed, they disappear on release or completion. Their rounded white bars reach 75% opacity. The fill uses the note colour with 50% less saturation and 40% more brightness. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 

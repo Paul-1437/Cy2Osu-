@@ -613,6 +613,16 @@ partial class TestTarget(Pulse pulse) : Target(pulse)
     public CircularProgress Ring => InternalChildren.OfType<CircularProgress>().Single();
     public Circle Rim => this.ChildrenOfType<Circle>().First();
     public Circle Core => Head.Children.OfType<Circle>().ElementAt(1);
+    public Circle Inner => Head.Children.OfType<Circle>().ElementAt(2);
+    public void CheckCentre(Colour4 outer)
+    {
+        var hsv = outer.ToHSV();
+        var expected = Colour4.FromHSV(hsv.X, hsv.Y * .5f, Math.Min(1f, hsv.Z * 1.5f), 1);
+        if (Inner.Anchor != Anchor.Centre || Inner.Origin != Anchor.Centre || Inner.Width <= 0 || Inner.Width >= Core.Width ||
+            Inner.Alpha != 1 || Core.Alpha != 1 || Rim.Alpha != 1 || !Core.Colour.Equals((ColourInfo)outer) ||
+            !Inner.Colour.Equals((ColourInfo)expected))
+            throw new Exception($"Expected an opaque {outer} head with a smaller {expected} centre");
+    }
     public float Diameter => DrawWidth * Head.Scale.X;
     public Container Head => InternalChildren.OfType<Container>().Single(c => c.GetType() == typeof(Container));
     public osu.Game.Graphics.Sprites.OsuSpriteText Timing => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
@@ -685,6 +695,7 @@ partial class Smoke : osu.Framework.Game
             Scheduler.AddDelayed(() =>
             {
                 float expected = NoteAppearance.Normal.Opacity(900 - delay);
+                shortHold.CheckCentre(shortHold.Bar.HeadColour);
                 if (shortHold.Bar.Full || Math.Abs(shortHold.Bar.Alpha - expected) > .03f ||
                     shortHold.Bar.Alpha != shortHold.Head.Alpha || shortHold.Bar.Alpha != tap.Head.Alpha ||
                     shortHold.Alpha != 1 || shortHold.Bar.BorderThickness != 0 ||
@@ -718,7 +729,7 @@ partial class Smoke : osu.Framework.Game
         {
             if (tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width)
                 throw new Exception("Approach ring should close at the beat with a full-sized head");
-            var inner = tinyHold.Head.Children.OfType<Circle>().ElementAt(2);
+            var inner = tinyHold.Inner;
             if (inner.Width <= 0 || inner.Width * tinyHold.Diameter / 2 >= tinyHold.Bar.Height)
                 throw new Exception("The brighter centre must leave the tail of a very short hold visible");
             Console.WriteLine("PASS fixed-width short hold fade and approach ring growth and contraction");
@@ -1059,16 +1070,16 @@ partial class Smoke : osu.Framework.Game
                     throw new Exception("Every head and approach circle should have a white outline");
             Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.Children.OfType<Circle>().Any());
             var progressRing = headOf(boundary).Children.OfType<CircularProgress>().Single();
-            var centre = b.Head.Children.OfType<Circle>().ElementAt(2);
             var shortRing = b.Head.Children.OfType<CircularProgress>().Single();
-            var hsv = b.Bar.HeadColour.ToHSV();
-            if (centre.Anchor != Anchor.Centre || centre.Origin != Anchor.Centre ||
-                centre.Width >= shortRing.Width * (1 - shortRing.InnerRadius) ||
-                !centre.Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y, hsv.Z * 1.25f, 1)) ||
-                !b.Core.Colour.Equals((ColourInfo)b.Bar.HeadColour) ||
-                new Target[] { a, boundary, shortHold }.Any(t => headOf(t).Children.OfType<Circle>().Count() != 2))
-                throw new Exception("Only visible short holds should have a 25% brighter centre inside the progress ring");
-            Console.WriteLine("PASS short hold highlight and brighter inner circle");
+            a.CheckCentre(Colour4.FromHex("43877E"));
+            gold.CheckCentre(osuTK.Graphics.Color4.Gold);
+            b.CheckCentre(b.Bar.HeadColour);
+            boundary.CheckCentre(boundary.Bar.HeadColour);
+            if (b.Inner.Width >= shortRing.Width * (1 - shortRing.InnerRadius) ||
+                boundary.Inner.Width >= progressRing.Width * (1 - progressRing.InnerRadius) ||
+                a.Ring.Alpha != 1 || b.Ring.Alpha != 1 || gold.Ring.Alpha != 1)
+                throw new Exception("The centres must clear both progress rings and the approach rings should be opaque");
+            Console.WriteLine("PASS opaque inner and outer colours on taps, chains and both holds");
             if (progressRing.Width >= boundary.Core.Width || !progressRing.Colour.Equals(boundary.Rim.Colour))
                 throw new Exception("Long hold progress must stay inside the gold centre and clear of the white rim");
             if (headOf(first).Alpha != 1) throw new Exception("First TC note should be fully visible");
@@ -1137,6 +1148,8 @@ partial class Smoke : osu.Framework.Game
             if (a.Ring.Scale.X is <= .08f or >= 1 || a.Ring.Alpha <= 0 || b.Ring.Scale.X != 1)
                 throw new Exception("Perfect tap should contract immediately, holds should not");
             field.CheckJudgement(c, HitResult.Miss);
+            if (c.Head.Alpha != 0 || c.Bar.Alpha != 0 || c.Ring.Alpha != 0)
+                throw new Exception("A pressed short hold released early should disappear immediately even if it scores Miss");
             if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
             press(Button.ChangeMode);
             release(Button.ChangeMode);
@@ -1168,6 +1181,9 @@ partial class Smoke : osu.Framework.Game
         {
             if (b.Progress != 1 || b.Bar.FilledHeight != b.Bar.Height) throw new Exception("Short hold should complete its ring and column");
             field.CheckJudgement(b, HitResult.Perfect);
+            if (b.Head.Alpha != 0 || b.Bar.Alpha != 0 || b.Ring.Alpha != 0)
+                throw new Exception("A completed short hold should disappear without a fade");
+            Console.WriteLine("PASS only unpressed short holds fade out");
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
             if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
                 throw new Exception("Guided approach outline and active hold");
