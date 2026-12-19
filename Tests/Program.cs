@@ -1,0 +1,103 @@
+using osu.Game.Beatmaps;
+using osu.Game.Beatmaps.Formats;
+using osu.Game.IO;
+using osu.Game.Rulesets.Cy2Osu;
+using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
+using osu.Game.Beatmaps.ControlPoints;
+
+static void Check(bool passed, string message)
+{
+    if (!passed) throw new Exception(message);
+}
+
+var timing = new ControlPointInfo();
+timing.Add(0, new TimingControlPoint { BeatLength = 500 });
+timing.Add(1000, new TimingControlPoint { BeatLength = 250 });
+var sweep = new Sweep(timing);
+Check(Math.Abs(sweep.At(1000) - .5f) < .001 && Math.Abs(sweep.At(1500) - .92f) < .001
+    && Math.Abs(sweep.At(2500) - .08f) < .001, "Tempo continuity");
+
+int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
+var rules = new Cy2Ruleset();
+foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1..]) : new[] { a }))
+{
+    using var stream = File.OpenRead(path);
+    using var reader = new LineBufferedReader(stream);
+    var raw = Decoder.GetDecoder<Beatmap>(reader).Decode(reader);
+    files++;
+    var working = new FlatWorkingBeatmap(raw);
+    var map = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, []);
+    var notes = map.HitObjects;
+    Check(notes.Count > 0 && notes.All(n => n.Lane is >= 0 and <= 1 && n.Height is >= 0 and <= 1
+        && n.Duration >= 0), "Invalid converted note");
+    Check(notes.GroupBy(n => n.StartTime).All(g => g.Count() <= 4), "Chord overflow");
+    var replay = new Performance(map).Generate();
+    Check(replay.Frames.Count > 0 && ((ActionFrame)replay.Frames.Last()).Keys.Count == 0, "Auto release");
+    total += notes.Count;
+    holds += notes.Count(n => n.Duration > 0);
+    chains += notes.Count(n => n.Chain);
+    dropped += raw.HitObjects.Count - notes.Count;
+    using var stage = rules.CreateDrawableRulesetWith(map, []);
+    Check(stage.Playfield is Field, "Playfield creation");
+}
+Console.WriteLine($"PASS {files} files, {total} notes, {holds} holds, {chains} links, {dropped} removed");
+using var host = new osu.Framework.Platform.HeadlessGameHost("Cy2Tests");
+using var game = new Smoke();
+host.Run(game);
+
+partial class Smoke : osu.Framework.Game
+{
+    [osu.Framework.Allocation.Cached(typeof(osu.Game.Configuration.IGameplaySettings))] private readonly osu.Game.Configuration.IGameplaySettings settings = new Settings();
+    [osu.Framework.Allocation.Cached(typeof(osu.Game.Skinning.ISkinSource))] private readonly osu.Game.Skinning.ISkinSource skin = new osu.Game.Skinning.SkinProvidingContainer(new osu.Game.Skinning.ArgonSkin(null));
+    private Field field;
+    protected override void LoadComplete()
+    {
+        base.LoadComplete();
+        Add(field = new Field(new Sweep(new())));
+        double start = Time.Current + 350;
+        Target addNote(float lane, int length)
+        {
+            var note = new Pulse { StartTime = start, EndTime = start + length, Lane = lane, Height = .5f };
+            note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            var target = new Target(note);
+            field.Add(target);
+            return target;
+        }
+        var a = addNote(.25f, 0);
+        var b = addNote(.50f, 400);
+        var c = addNote(.75f, 400);
+        var input = new InputState();
+        void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
+        void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
+        Scheduler.AddDelayed(() =>
+        {
+            press(Button.One);
+            press(Button.One);
+            if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
+            press(Button.Two);
+            press(Button.Three);
+            release(Button.Three);
+            if (!a.IsHit || !c.Judged || c.IsHit || b.Judged) throw new Exception("Chord or release judgement");
+            press(Button.ChangeMode);
+            release(Button.ChangeMode);
+        }, 350);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!b.IsHit || field.Pin < .9f) throw new Exception("Hold completion or guide transition");
+            press(Button.ChangeMode);
+        }, 800);
+        Scheduler.AddDelayed(() =>
+        {
+            if (field.Aim < .9f) throw new Exception("Aim transition");
+            Console.WriteLine("PASS chord, release, hold, mode transitions");
+            Exit();
+        }, 1250);
+    }
+}
+
+class Settings : osu.Game.Configuration.IGameplaySettings
+{
+    public osu.Framework.Bindables.IBindable<float> ComboColourNormalisationAmount { get; } = new osu.Framework.Bindables.BindableFloat();
+    public osu.Framework.Bindables.IBindable<float> PositionalHitsoundsLevel { get; } = new osu.Framework.Bindables.BindableFloat();
+}

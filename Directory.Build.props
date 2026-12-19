@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LazerDir Condition="'$(LazerDir)' == ''">/Applications/osu!.app/Contents/MacOS</LazerDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(LazerDir)/Realm.dll;$(LazerDir)/osu.Game.dll;$(LazerDir)/osu.Framework.dll;$(LazerDir)/osuTK.dll;$(LazerDir)/osu.Game.Rulesets.Mania.dll" />
+  </ItemGroup>
+</Project>
