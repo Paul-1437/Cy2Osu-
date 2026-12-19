@@ -27,7 +27,8 @@ public class Cy2Ruleset : Ruleset
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
     {
         ModType.Automation => [new Cy2ModAutoplay()],
-        ModType.DifficultyIncrease => [new Cy2ModHardRock()],
+        ModType.DifficultyReduction => [new Cy2ModNoFail(), new Cy2ModHalfTime()],
+        ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime()],
         _ => []
     };
     public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
@@ -46,6 +47,11 @@ public class Cy2Ruleset : Ruleset
         protected override Skill[] CreateSkills(IBeatmap beatmap, Mod[] mods) => [];
     }
 }
+
+// Lazer provides the failure override, mod settings UI, clock and audio adjustments.
+public sealed class Cy2ModNoFail : ModNoFail;
+public sealed class Cy2ModHalfTime : ModHalfTime;
+public sealed class Cy2ModDoubleTime : ModDoubleTime;
 
 public enum Button
 {

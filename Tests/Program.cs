@@ -14,6 +14,8 @@ using osu.Framework.Graphics.Shapes;
 using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing.Input;
+using osu.Framework.Audio.Track;
+using osu.Framework.Bindables;
 using osuTK.Input;
 
 static void Check(bool passed, string message)
@@ -111,6 +113,41 @@ Console.WriteLine("PASS dense same-lane stream and timing cutoffs");
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
+var noFail = (ModNoFail)rules.CreateModFromAcronym("NF");
+Check(!noFail.PerformFail() && !noFail.RestartOnFail, "No Fail must allow play to continue");
+var half = (ModHalfTime)rules.CreateModFromAcronym("HT");
+var twice = (ModDoubleTime)rules.CreateModFromAcronym("DT");
+Check(half.IncompatibleMods.Any(t => t.IsInstanceOfType(twice)) &&
+      twice.IncompatibleMods.Any(t => t.IsInstanceOfType(half)), "Speed mods must be exclusive");
+
+static void checkRate(ModRateAdjust mod, BindableBool pitch, double initial, double min, double max, double custom)
+{
+    var speed = mod.SpeedChange;
+    Check(speed.Value == initial && speed.MinValue == min && speed.MaxValue == max &&
+          speed.Precision == .01 && !pitch.Value,
+        $"{mod.Acronym} defaults");
+    using var track = new TrackVirtual(60000, "Cy2 speed test");
+    mod.ApplyToTrack(track);
+    speed.Value = custom;
+    Check(Math.Abs(mod.ApplyToRate(1000, 1) - custom) < .0001, "Gameplay speed");
+    foreach (bool enabled in new[] { false, true, false })
+    {
+        pitch.Value = enabled;
+        double tempo = track.AggregateTempo.Value;
+        double frequency = track.AggregateFrequency.Value;
+        Check(Math.Abs(tempo - (enabled ? 1 : custom)) < .0001 &&
+              Math.Abs(frequency - (enabled ? custom : 1)) < .0001,
+              $"{mod.Acronym} pitch {enabled}, tempo {tempo}, frequency {frequency}");
+    }
+    pitch.Value = true;
+    var copy = mod.DeepClone();
+    Check(copy.Equals(mod) && !copy.UsesDefaultConfiguration, "Speed and pitch configuration round trip");
+    mod.ResetSettingsToDefaults();
+    Check(speed.Value == initial && !pitch.Value, "Reset rate and pitch");
+}
+checkRate(half, half.AdjustPitch, .75, .5, .99, .83);
+checkRate(twice, twice.AdjustPitch, 1.5, 1.01, 2, 1.28);
+Console.WriteLine("PASS No Fail, HT/DT exclusivity, rates, pitch switching and configuration");
 Check(rules.GetDefaultKeyBindings().Count() == 5, "Only four main keys and mode switch in settings");
 using (var probe = new MappingProbe(rules.RulesetInfo))
 {
@@ -139,6 +176,14 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     var notes = map.HitObjects;
     var hardRock = rules.GetModsFor(ModType.DifficultyIncrease).Single(m => m.Acronym == "HR");
     var hard = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hardRock]);
+    foreach (var rate in new ModRateAdjust[] { half, twice })
+    {
+        var practice = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [noFail, rate]);
+        Check(practice.HitObjects.Count == notes.Count &&
+              practice.HitObjects.Zip(notes).All(pair => pair.First.StartTime == pair.Second.StartTime &&
+                  pair.First.EndTime == pair.Second.EndTime && pair.First.Lane == pair.Second.Lane),
+            $"NF + {rate.Acronym} should use the playback clock without retiming notes");
+    }
     Check(hard.HitObjects.Count == notes.Count && hard.HitObjects.Zip(notes).All(pair =>
         pair.First.Diameter == 84 && pair.Second.Diameter == 136 &&
         pair.First.Appearance.Approach == 550 && pair.Second.Appearance.Approach == 850 &&

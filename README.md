@@ -17,6 +17,20 @@ Select **Hard Rock** under difficulty increase mods for smaller notes with less 
 | Normal | 136 units | 850 ms | 360 ms |
 | Hard Rock | 84 units | 550 ms | 115 ms |
 
+## Practice mods
+
+Open **Mods** in song select. **No Fail** and **Half Time** are under difficulty reduction. **Double Time** is under difficulty increase alongside Hard Rock.
+
+| Mod | Default | Settings |
+| --- | --- | --- |
+| No Fail (NF) | Play through zero health | Misses still count. |
+| Half Time (HT) | 0.75× | 0.50× to 0.99× |
+| Double Time (DT) | 1.50× | 1.01× to 2.00× |
+
+Choose one speed mod and open its settings to change speed in 0.01× steps. **Adjust pitch** is off by default and preserves the original pitch. Turn it on to lower pitch with Half Time or raise it with Double Time. No Fail works with either speed mod.
+
+## Controls and scoring
+
 Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
 
 Each note shows its own result. A press up to 30 ms early or late earns **Perfect**, up to 60 ms earns **Good**, and up to 85 ms earns **Meh**. A note left unplayed shows **Miss**. The timing text shows **Early** in blue or **Late** in orange with the difference in milliseconds. Presses within 15 ms show **On time**.
