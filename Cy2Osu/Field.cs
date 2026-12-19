@@ -97,7 +97,8 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
 
     private bool chain => HitObject.Chain && Field.CatchChains;
     public bool Accepts(double now) => !Judged && held == null &&
-        Math.Abs(now - HitObject.StartTime) <= 85 && (Field.Aim < .5f || (Position - Field.Mouse).Length <= hitRadius);
+        Math.Abs(now - HitObject.StartTime) <= 85 &&
+        (HitObject.Duration == 0 && !HitObject.Chain || Field.Aim < .5f || (Position - Field.Mouse).Length <= hitRadius);
 
     public void Press(Button key)
     {

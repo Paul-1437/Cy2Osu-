@@ -86,7 +86,7 @@ partial class Smoke : osu.Framework.Game
         Target addNote(float lane, int length, int offset = 0, bool chain = false)
         {
             var note = new Pulse { StartTime = start + offset, EndTime = start + offset + length,
-                Lane = lane, Height = .5f, Chain = chain };
+                Lane = lane, AimLane = lane, Height = .5f, Chain = chain };
             note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
             var target = new Target(note);
             field.Add(target);
@@ -96,6 +96,7 @@ partial class Smoke : osu.Framework.Game
         var a = addNote(.25f, 0);
         var b = addNote(.50f, 400);
         var c = addNote(.75f, 400);
+        var tap = addNote(.9f, 0, 900);
         var input = new InputState();
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
         void release(Button key) => field.OnReleased(new KeyBindingReleaseEvent<Button>(input, key));
@@ -139,9 +140,16 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (field.Aim < .9f) throw new Exception("Aim transition");
+            if ((tap.Position - field.Mouse).Length <= 42) throw new Exception("Expected distant cursor");
+            keyboard.Key(Key.X);
+        }, 1250);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!tap.IsHit) throw new Exception("Standard tap required cursor in Aim");
+            Console.WriteLine("PASS distant cursor tap in Aim");
             Console.WriteLine("PASS gold tap, note growth, full-width line, mixed keyboard chord, release, hold, mode transitions");
             Exit();
-        }, 1250);
+        }, 1350);
     }
 }
 

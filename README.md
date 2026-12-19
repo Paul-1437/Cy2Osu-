@@ -6,7 +6,7 @@ Experimental desktop ruleset for osu!(lazer). One chart drives three views. Pres
 | --- | --- |
 | Scan | Tap when the moving line reaches a note. Tap gold links like any other note or catch them by moving the mouse horizontally. |
 | Guided | Notes ride the line. Tap when the outer ring closes. Mouse position is ignored. |
-| Aim | Point at the target and tap. A number shows how many keys to press at the same spot. |
+| Aim | Tap standard notes anywhere. Point at holds and chain links when pressing. A number shows how many keys to press. |
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
@@ -42,7 +42,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - The converter still limits chords and active holds to four notes combined, so the extra key choices don't make existing maps harder. Holds ending at that timestamp count toward the limit. Excess notes are omitted in source order.
 - Binary hit or miss within 85 ms of the start. Hold releases may be up to 65 ms early. Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
-- Space changes views over 360 ms. Aim checks the cursor from the midpoint of its transition. Chords converge at their average horizontal position.
+- Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition. Chords converge at their average horizontal position.
 - Original geometric graphics. Star difficulty is a placeholder at zero. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 
 ## References
