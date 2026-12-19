@@ -161,6 +161,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both
     };
     private HoldBar bar;
+    private Circle inner;
     private CircularProgress holdProgress;
     private readonly OsuSpriteText timing = new()
     {
@@ -193,6 +194,12 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (bar != null)
         {
             if (bar.Full) AddInternal(bar);
+            else if (!traceable) head.Add(inner = new Circle
+            {
+                Anchor = Anchor.Centre, Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Both,
+                Colour = bar.InnerColour
+            });
             if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
@@ -207,7 +214,8 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         if (bar?.Full == false)
         {
             AddInternal(bar);
-            // Draw the full ring above the short bar where it crosses the head.
+            // Keep the centre and progress ring visible where the pill crosses the head.
+            if (inner != null) AddInternal(inner.CreateProxy());
             if (holdProgress != null) AddInternal(holdProgress.CreateProxy());
         }
         AddInternal(count);
@@ -361,6 +369,9 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     {
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
+        // Keep the tail visible even on holds shorter than the centre's usual radius.
+        if (inner != null)
+            inner.Size = new Vector2(Math.Min(.46f, 1.2f * bar.Height / Math.Max(1, Width * head.Scale.X)));
         // Short pills fade at a fixed width. Neither animation moves the endpoints.
         bar.Scale = new Vector2(viewportFit * (bar.Full ? longHoldScale() : 1), 1);
         if (holdProgress != null)
@@ -442,6 +453,7 @@ public partial class HoldBar : Container
     private readonly float headY;
     public bool Full => rail.Full;
     public Colour4 HeadColour { get; }
+    internal Colour4 InnerColour { get; }
     private readonly Box fill, remaining;
     public float FilledHeight => fill?.Height ?? 0;
 
@@ -486,6 +498,7 @@ public partial class HoldBar : Container
         // Split the track at the sweep so the two translucent colours never stack.
         Masking = true;
         var hsv = HeadColour.ToHSV();
+        InnerColour = Colour4.FromHSV(hsv.X, hsv.Y, Math.Min(1f, hsv.Z * 1.25f), 1);
         remaining = new Box
         {
             Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre,
@@ -494,7 +507,8 @@ public partial class HoldBar : Container
         fill = new Box
         {
             Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
-            RelativeSizeAxes = Axes.X, Colour = Colour4.FromHSV(hsv.X, hsv.Y * .8f, hsv.Z, .75f)
+            RelativeSizeAxes = Axes.X,
+            Colour = Colour4.FromHSV(hsv.X, hsv.Y * .5f, Math.Min(1f, hsv.Z * 1.4f), .75f)
         };
         Children = [remaining, fill];
     }

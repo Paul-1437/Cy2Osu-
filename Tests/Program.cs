@@ -70,8 +70,8 @@ foreach (double turn in new[] { 1500d, 2500d })
         var expectedColour = Colour4.FromHex(rail.End < rail.Start ? "A15A8B" : "904948");
         var hsv = expectedColour.ToHSV();
         Check(bar.HeadColour == expectedColour && bar.Children[0].Colour.Equals((ColourInfo)Colour4.White.Opacity(.75f)) &&
-            bar.Children[1].Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y * .8f, hsv.Z, .75f)),
-            "White track with 75% opacity and a fill 20% less saturated than the head");
+            bar.Children[1].Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y * .5f, hsv.Z * 1.4f, .75f)),
+            "Short hold fill should be half as saturated and 40% brighter with 75% opacity");
     }
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
@@ -612,7 +612,7 @@ partial class TestTarget(Pulse pulse) : Target(pulse)
 {
     public CircularProgress Ring => InternalChildren.OfType<CircularProgress>().Single();
     public Circle Rim => this.ChildrenOfType<Circle>().First();
-    public Circle Core => this.ChildrenOfType<Circle>().Last();
+    public Circle Core => Head.Children.OfType<Circle>().ElementAt(1);
     public float Diameter => DrawWidth * Head.Scale.X;
     public Container Head => InternalChildren.OfType<Container>().Single(c => c.GetType() == typeof(Container));
     public osu.Game.Graphics.Sprites.OsuSpriteText Timing => InternalChildren.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Single();
@@ -672,6 +672,7 @@ partial class Smoke : osu.Framework.Game
         var tap = add(.25f, 0);
         var earlyTap = add(.12f, 0);
         var shortHold = add(.5f, 300);
+        var tinyHold = add(.65f, 40);
         var crowded = add(.75f, 0, 136);
         float spawn = 0;
         Scheduler.AddDelayed(() =>
@@ -717,6 +718,9 @@ partial class Smoke : osu.Framework.Game
         {
             if (tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width)
                 throw new Exception("Approach ring should close at the beat with a full-sized head");
+            var inner = tinyHold.Head.Children.OfType<Circle>().ElementAt(2);
+            if (inner.Width <= 0 || inner.Width * tinyHold.Diameter / 2 >= tinyHold.Bar.Height)
+                throw new Exception("The brighter centre must leave the tail of a very short hold visible");
             Console.WriteLine("PASS fixed-width short hold fade and approach ring growth and contraction");
         }, 910);
     }
@@ -1055,6 +1059,16 @@ partial class Smoke : osu.Framework.Game
                     throw new Exception("Every head and approach circle should have a white outline");
             Container headOf(Target target) => target.ChildrenOfType<Container>().Single(c => c.Children.OfType<Circle>().Any());
             var progressRing = headOf(boundary).Children.OfType<CircularProgress>().Single();
+            var centre = b.Head.Children.OfType<Circle>().ElementAt(2);
+            var shortRing = b.Head.Children.OfType<CircularProgress>().Single();
+            var hsv = b.Bar.HeadColour.ToHSV();
+            if (centre.Anchor != Anchor.Centre || centre.Origin != Anchor.Centre ||
+                centre.Width >= shortRing.Width * (1 - shortRing.InnerRadius) ||
+                !centre.Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y, hsv.Z * 1.25f, 1)) ||
+                !b.Core.Colour.Equals((ColourInfo)b.Bar.HeadColour) ||
+                new Target[] { a, boundary, shortHold }.Any(t => headOf(t).Children.OfType<Circle>().Count() != 2))
+                throw new Exception("Only visible short holds should have a 25% brighter centre inside the progress ring");
+            Console.WriteLine("PASS short hold highlight and brighter inner circle");
             if (progressRing.Width >= boundary.Core.Width || !progressRing.Colour.Equals(boundary.Rim.Colour))
                 throw new Exception("Long hold progress must stay inside the gold centre and clear of the white rim");
             if (headOf(first).Alpha != 1) throw new Exception("First TC note should be fully visible");

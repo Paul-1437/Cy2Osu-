@@ -142,7 +142,7 @@ Short and long holds show **EARLY** or **LATE** only when the first press earns 
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width. Their rounded white bars reach 75% opacity and fill with the note colour at 20% less saturation. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
+For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width. Their rounded white bars reach 75% opacity. The fill uses the note colour with 50% less saturation and 40% more brightness. The smaller circle inside the progress ring is 25% brighter than the note. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 
