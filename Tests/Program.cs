@@ -184,6 +184,7 @@ Console.WriteLine("PASS left/right padding for four simultaneous boundary holds"
 
 int total = 0, holds = 0, chains = 0, dropped = 0, files = 0;
 var rules = new Cy2Ruleset();
+GameplayMods.Validate();
 var osuStandard = new OsuRuleset();
 var context = new ScoreMultiplierContext(new BeatmapDifficulty());
 var actual = rules.CreateScoreMultiplierCalculator(context);
@@ -355,6 +356,10 @@ FlatWorkingBeatmap streamMap(int interval, int count = 64, int chordSize = 1)
     return new FlatWorkingBeatmap(source);
 }
 var streamTest = streamMap(250);
+var untimedPractice = streamTest.GetPlayableBeatmap(rules.RulesetInfo, [new Cy2ModTargetPractice()]);
+Check(untimedPractice.HitObjects.Count > 1, "Target Practice needs a default beat on maps without timing points");
+Check(streamMap(250, 0).GetPlayableBeatmap(rules.RulesetInfo, [new Cy2ModTargetPractice()]).HitObjects.Count == 0,
+    "Empty maps should have no practice targets");
 var selected = new Beatmap();
 selected.BeatmapInfo.Ruleset = osuStandard.RulesetInfo;
 selected.Difficulty.OverallDifficulty = 6;
@@ -455,6 +460,19 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     var working = new FlatWorkingBeatmap(raw);
     var map = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, []);
     var notes = map.HitObjects;
+    var beatTargets = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo,
+        [new Cy2ModTargetPractice { Seed = { Value = 1729 } }]);
+    Check(beatTargets.HitObjects.Count > 0 && beatTargets.HitObjects.All(note =>
+        note.Duration == 0 && !note.Chain && note.Lane is >= .05f and <= .95f && note.HitRadiusMs > 0),
+        "Practice chart must contain playable beat targets");
+    var flipped = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo,
+        [new Cy2ModMirror { Reflection = { Value = osu.Game.Rulesets.Osu.Mods.OsuModMirror.MirrorType.Both } },
+            new Cy2ModFreezeFrame(), new Cy2ModSynesthesia()]);
+    Check(flipped.HitObjects.Count == notes.Count && flipped.HitObjects.Zip(notes).All(p =>
+        p.First.Lane == 1 - p.Second.Lane && p.First.Height == 1 - p.Second.Height &&
+        p.First.StartTime == p.Second.StartTime && p.First.EndTime == p.Second.EndTime &&
+        p.First.ChordHoldLanes.SequenceEqual(p.Second.ChordHoldLanes.Select(x => 1 - x))),
+        "Mirror with Freeze Frame and Synesthesia must preserve timing and reflect chord inputs");
     var hardRock = rules.GetModsFor(ModType.DifficultyIncrease).Single(m => m.Acronym == "HR");
     var hard = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [hardRock]);
     var eased = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, [easy]);
@@ -865,6 +883,7 @@ partial class Smoke : osu.Framework.Game
         Resources.AddStore(new osu.Framework.IO.Stores.DllResourceStore(System.Reflection.Assembly.Load("osu.Game.Resources")));
         Fonts.AddStore(new osu.Game.Graphics.OsuIcon.OsuIconStore(Textures));
         checkResultIcon();
+        checkGameplayMods();
         checkApproach();
         checkPlate();
         var standardIcon = new OsuRuleset().CreateIcon();

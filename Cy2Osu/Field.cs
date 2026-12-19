@@ -170,7 +170,15 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         Spacing = new Vector2(5, 0), Blending = BlendingParameters.Additive
     };
     private HitResult pressGrade;
-    protected override double InitialLifetimeOffset => HitObject.Appearance.Approach;
+    protected override double InitialLifetimeOffset => HitObject.Appearance.Approach + HitObject.PreviewExtension;
+    private bool hideRing, hideBody;
+    internal float? StartScale { get; set; }
+
+    internal void HideApproach(bool ringOnly, bool firstVisible)
+    {
+        hideRing = !firstVisible;
+        hideBody = !ringOnly;
+    }
 
     [BackgroundDependencyLoader]
     private void load()
@@ -302,17 +310,27 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         double remaining = HitObject.StartTime - Time.Current;
         float progress = (float)Math.Clamp(1 - remaining / InitialLifetimeOffset, 0, 1);
         // The head and the separate, masked hold rectangle share one fade curve.
-        float opacity = HitObject.Appearance.Opacity(remaining);
+        float approachOpacity = HitObject.Appearance.Opacity(remaining - HitObject.PreviewExtension);
+        float opacity = approachOpacity;
+        if (hideBody && !held.HasValue)
+            opacity = Math.Min(Math.Clamp(progress / .4f, 0, 1), Math.Clamp((.7f - progress) / .3f, 0, 1));
         head.Alpha = traceable ? 0 : opacity;
         if (bar != null) bar.Alpha = opacity;
         count.Alpha = traceable ? 0 : Field.Aim * opacity;
         // Accelerate into the beat, even when the sweep reverses near a note.
         float growth = .25f + .75f * progress * (.5f + .5f * progress);
         float bodyScale = growth + (1 - growth) * Field.Aim;
+        if (HitObject.PracticeBeatLength is double beat)
+        {
+            bodyScale = .5f + .5f * progress;
+            head.Colour = OsuColour.Gray(.5f + .5f * (float)Math.Clamp(1 - (remaining - beat) / 96, 0, 1));
+        }
+        if (StartScale is float from)
+            bodyScale = from + (1 - from) * MathF.Sin(MathF.PI / 2 * progress);
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
-        updateRing(headScale * Width, remaining, progress, opacity);
-        core.Colour = bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour;
+        updateRing(headScale * Width, remaining, progress, approachOpacity);
+        core.Colour = HitObject.RhythmColour ?? (bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour);
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
     }
 
@@ -332,6 +350,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         ring.Size = new Vector2(diameter);
         ring.InnerRadius = 5.2f * viewportFit / Math.Max(1, ring.Width);
         bool showRing = traceable || (progress < 1 && !held.HasValue);
+        if (hideRing || StartScale.HasValue || HitObject.PracticeBeatLength.HasValue) showRing = false;
         ring.Alpha = !showRing ? 0 : opacity * (traceable ? 1 : .75f + .25f * Math.Max(Field.Guide, Field.Aim));
     }
 
@@ -417,7 +436,7 @@ public partial class HoldBar : Container
         Origin = Anchor.TopCentre;
         Width = 48;
         Rotation = rail.End < rail.Start ? 180 : 0;
-        HeadColour = Colour4.FromHex(Full ? "FFBD38" : rail.End < rail.Start ? "A15A8B" : "904948");
+        HeadColour = note.RhythmColour ?? Colour4.FromHex(Full ? "FFBD38" : rail.End < rail.Start ? "A15A8B" : "904948");
         if (outlineOnly)
         {
             Masking = true;

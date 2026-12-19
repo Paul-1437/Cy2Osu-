@@ -13,9 +13,11 @@ namespace osu.Game.Rulesets.Cy2Osu;
 public sealed class Sweep
 {
     private readonly double[] times, lengths, beats;
+    private readonly bool inverted;
 
-    public Sweep(ControlPointInfo info)
+    public Sweep(ControlPointInfo info, bool inverted = false)
     {
+        this.inverted = inverted;
         var points = info.TimingPoints;
         times = points.Select(p => p.Time).ToArray();
         lengths = points.Select(p => Math.Max(1, p.BeatLength)).ToArray();
@@ -42,11 +44,15 @@ public sealed class Sweep
         return cycle - Math.Floor(cycle);
     }
 
-    public float At(double ms) => Margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
+    public float At(double ms)
+    {
+        float y = Margin + travel * (float)(1 - Math.Abs(2 * phase(ms) - 1));
+        return inverted ? 1 - y : y;
+    }
 
     // Notes at a reversal belong to the outgoing sweep, including rounded timestamps.
-    private double sweepAtStart(double ms) => Math.Floor(BeatAt(ms + rounding) / beatsPerSweep);
-    public bool IsMovingDown(double ms) => sweepAtStart(ms) % 2 == 0;
+    internal double SweepAtStart(double ms) => Math.Floor(BeatAt(ms + rounding) / beatsPerSweep);
+    public bool IsMovingDown(double ms) => (SweepAtStart(ms) % 2 == 0) != inverted;
 
     public readonly record struct Rail(float Start, float End, bool Full)
     {
@@ -58,11 +64,11 @@ public sealed class Sweep
         if (end <= start) return new Rail(At(start), At(start), false);
         // Require motion on both sides of a turn. Legacy timestamps are rounded
         // to milliseconds, so a turn within half a millisecond of an endpoint counts as contact.
-        double firstTurn = sweepAtStart(start) + 1;
+        double firstTurn = SweepAtStart(start) + 1;
         if (firstTurn >= BeatAt(end - rounding) / beatsPerSweep)
             return new Rail(At(start), At(end), false);
 
-        bool down = firstTurn % 2 != 0;
+        bool down = (firstTurn % 2 != 0) != inverted;
         return down ? new Rail(Margin, 1 - Margin, true) : new Rail(1 - Margin, Margin, true);
     }
 }
@@ -77,6 +83,10 @@ public class Pulse : HitObject, IHasDuration
     public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
+    internal bool NewCombo;
+    internal double PreviewExtension;
+    internal osu.Framework.Graphics.Colour4? RhythmColour;
+    internal double? PracticeBeatLength;
     public double HitRadiusMs => HitWindows?.WindowFor(HitResult.Meh) ?? PulseWindows.DefaultRadius;
     public double EndTime { get; set; }
     public double Duration { get => EndTime - StartTime; set => EndTime = StartTime + value; }
@@ -155,6 +165,7 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
             HitWindows = Windows,
             Lane = Math.Clamp(x, .05f, .95f),
             StartTime = original.StartTime,
+            NewCombo = original is IHasComboInformation { NewCombo: true },
             EndTime = original is IHasDuration d ? Math.Max(d.EndTime, original.StartTime) : original.StartTime,
             Samples = original.Samples
         };

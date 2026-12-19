@@ -53,10 +53,12 @@ public class Cy2Ruleset : Ruleset
         => new Stage(this, map, mods);
     public override IEnumerable<Mod> GetModsFor(ModType type) => type switch
     {
-        ModType.Conversion => [new Cy2ModDifficultyAdjust()],
-        ModType.Automation => [new Cy2ModAutoplay()],
+        ModType.Conversion => [new Cy2ModDifficultyAdjust(), new Cy2ModTargetPractice(), new Cy2ModMirror()],
+        ModType.Automation => [new Cy2ModAutoplay(), new Cy2ModCinema()],
         ModType.DifficultyReduction => [new Cy2ModEasy(), new Cy2ModNoFail(), new Cy2ModHalfTime()],
-        ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime(), new OsuModTraceable(), new Cy2ModFlashlight()],
+        ModType.DifficultyIncrease => [new Cy2ModHardRock(), new Cy2ModDoubleTime(), new Cy2ModHidden(),
+            new OsuModTraceable(), new Cy2ModFlashlight(), new OsuModAccuracyChallenge()],
+        ModType.Fun => [new Cy2ModMuted(), new Cy2ModFreezeFrame(), new Cy2ModSynesthesia(), new Cy2ModGrow(), new Cy2ModDeflate()],
         _ => []
     };
     public override IEnumerable<KeyBinding> GetDefaultKeyBindings(int variant = 0)
@@ -151,8 +153,9 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
     public override PlayfieldAdjustmentContainer CreatePlayfieldAdjustmentContainer() => new Frame();
     protected override osu.Game.Input.Handlers.ReplayInputHandler CreateReplayInputHandler(osu.Game.Replays.Replay replay)
         => new AutoInput(replay, x => new Vector2(x * Playfield.DrawWidth, Playfield.DrawHeight * .5f));
-    protected override Playfield CreatePlayfield() => new Field(new Sweep(Beatmap.ControlPointInfo),
+    protected override Playfield CreatePlayfield() => new Field(new Sweep(Beatmap.ControlPointInfo, flipVertical),
         Beatmap.HitObjects.FirstOrDefault()?.Diameter ?? NoteAppearance.Normal.Diameter);
+    private readonly bool flipVertical = mods?.OfType<Cy2ModMirror>().Any(m => m.Vertical) == true;
     private readonly bool traceable = mods?.Any(m => m is ModTraceable) == true;
 
     public override DrawableHitObject<Pulse> CreateDrawableRepresentation(Pulse h) =>

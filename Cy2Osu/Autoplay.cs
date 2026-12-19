@@ -13,6 +13,12 @@ public class Cy2ModAutoplay : ModAutoplay
         => new(new Performance(beatmap).Generate(), new ModCreatedUser { Username = "Cy2" });
 }
 
+public sealed class Cy2ModCinema : ModCinema<Pulse>
+{
+    public override ModReplayData CreateReplayData(IBeatmap beatmap, IReadOnlyList<Mod> mods)
+        => new Cy2ModAutoplay().CreateReplayData(beatmap, mods);
+}
+
 public class ActionFrame : ReplayFrame
 {
     public List<Button> Keys = [];

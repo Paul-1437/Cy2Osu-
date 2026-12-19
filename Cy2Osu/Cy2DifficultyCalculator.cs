@@ -10,9 +10,10 @@ namespace osu.Game.Rulesets.Cy2Osu;
 
 public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap map) : DifficultyCalculator(info, map)
 {
-    public override int Version => 20261222;
+    public override int Version => 20261223;
     protected override Mod[] DifficultyAdjustmentMods =>
-        [new Cy2ModHalfTime(), new Cy2ModDoubleTime(), new Cy2ModEasy(), new Cy2ModHardRock(), new Cy2ModDifficultyAdjust()];
+        [new Cy2ModHalfTime(), new Cy2ModDoubleTime(), new Cy2ModEasy(), new Cy2ModHardRock(), new Cy2ModDifficultyAdjust(),
+            new Cy2ModTargetPractice()];
 
     protected override IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods)
     {

@@ -32,7 +32,7 @@ Select **Hard Rock** for smaller notes, shorter previews and osu!standard's Hard
 
 ## Practice mods
 
-Open **Mods** in song select. **Easy**, **No Fail** and **Half Time** are under difficulty reduction. **Double Time** is under difficulty increase alongside Hard Rock.
+Open **Mods** in song select. Cy2Osu! supports 19 mods locally. See the [compatibility review](MOD-COMPATIBILITY.md) for the tested client version, coverage and online limitations.
 
 | Mod | Default | Settings |
 | --- | --- | --- |
@@ -40,6 +40,7 @@ Open **Mods** in song select. **Easy**, **No Fail** and **Half Time** are under 
 | No Fail (NF) | Play through zero health | Misses still count. |
 | Half Time (HT) | 0.75× | 0.50× to 0.99× |
 | Double Time (DT) | 1.50× | 1.01× to 2.00× |
+| Accuracy Challenge (AC) | Fail when the best achievable accuracy drops below 90% | Choose a threshold, current or maximum achievable accuracy, and whether to restart |
 
 Easy refills your health when it runs out, spending one extra life each time. It uses osu!standard’s Easy settings for HP, OD and AR. Cy2Osu! keeps mania column counts intact and spaces the larger notes during conversion. Easy and Hard Rock are mutually exclusive.
 
@@ -57,14 +58,34 @@ Open **Mods → Conversion → Difficulty Adjust (DA)** and enable the settings 
 
 Leave a setting off to keep its usual behaviour. For example, if you only change HP, notes still appear 850 ms before the beat and keep their normal timing windows.
 
+### Target Practice and Mirror
+
+- **Target Practice (TP)** converts the map to single taps on the beat. Targets grow and brighten before the beat. Missing a target triggers the practice fail condition. Set a seed to repeat positions or turn off the metronome in the mod settings.
+- **Mirror (MR)** flips lanes horizontally by default. Vertical reflection also reverses the judgement line and holds so the line reaches each note at the original time. Choose both axes to combine the effects.
+
 ## Visibility mods
 
-Open **Mods → Difficulty Increase** to select either or both mods.
+Open **Mods → Difficulty Increase** to select visibility mods.
 
+- **Hidden (HD)** removes approach rings and fades notes before the beat. Enable **Only fade approach circles** to keep the note bodies visible. Held notes show their progress once pressed.
 - **Traceable (TC)** keeps the first note fully visible. For every later note, follow the shrinking approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
 - **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
 
 These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
+
+## Automation and Fun
+
+| Mod | Behaviour |
+| --- | --- |
+| Autoplay (AT) | Watch an automated Scan playthrough. |
+| Cinema (CN) | Play the beatmap in the background with the playfield and HUD hidden. |
+| Muted (MU) | Fade music with combo. Configure the combo threshold, inverse muting, hitsounds and metronome. |
+| Freeze Frame (FR) | Reveal a combo together. Maps without combo changes reveal one four-beat sweep at a time. |
+| Synesthesia (SY) | Colour note heads and short-hold fills by rhythmic subdivision, overriding direction and chain colours. |
+| Grow (GR) | Notes grow from half size by default. |
+| Deflate (DF) | Notes shrink from double size by default. |
+
+Grow and Deflate hide the approach rings. Adjust the starting scale in the mod settings. Both reach the usual size on the beat and keep the same judgement windows.
 
 ## Star ratings
 
@@ -88,10 +109,14 @@ Cy2Osu! uses the installed osu!standard calculator for each mod. These defaults 
 | Traceable with default Flashlight | 1.224× |
 | Difficulty Adjust with no changes | 1.00× |
 | Autoplay | 1.00× |
+| Hidden | 1.04× |
+| Target Practice | 0.01× |
+| Synesthesia | 0.99× |
+| Accuracy Challenge, Mirror, Cinema, Muted, Freeze Frame, Grow or Deflate individually | 1.00× |
 
 Difficulty Adjust uses osu!standard’s [score multiplier calculation](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Scoring/OsuScoreMultiplierCalculatorV2.cs). It compares enabled settings with the source difficulty. Moving a slider in either direction can lower the multiplier. For example, changing only OD from 5 to 5.5 gives 0.75×.
 
-Changing playback speed or adding extra lives beyond the default updates the multiplier. Adjust pitch has no effect on scoring. Compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×.
+Changing playback speed or adding extra lives beyond the default updates the multiplier. Adjust pitch has no effect on scoring. Most compatible multipliers multiply together, so Hard Rock with default Double Time gives 1.3407×. Hidden with Grow or Deflate and Flashlight with Freeze Frame use lazer's special combination calculations.
 
 ## Controls and scoring
 

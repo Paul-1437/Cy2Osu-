@@ -22,12 +22,28 @@ public sealed class Cy2ScoreMultiplierCalculator : ScoreMultiplierCalculator
         Single<OsuModTraceable>(multiplier);
         Single<Cy2ModFlashlight>(multiplier);
         Single<Cy2ModAutoplay>(multiplier);
+        Single<Cy2ModHidden>(multiplier);
+        Single<OsuModAccuracyChallenge>(multiplier);
+        Single<Cy2ModTargetPractice>(multiplier);
+        Single<Cy2ModMirror>(multiplier);
+        Single<Cy2ModCinema>(multiplier);
+        Single<Cy2ModMuted>(multiplier);
+        Single<Cy2ModFreezeFrame>(multiplier);
+        Single<Cy2ModSynesthesia>(multiplier);
+        Single<Cy2ModGrow>(multiplier);
+        Single<Cy2ModDeflate>(multiplier);
+        Combination<Cy2ModHidden, Cy2ModGrow>(pair);
+        Combination<Cy2ModHidden, Cy2ModDeflate>(pair);
+        Combination<Cy2ModFlashlight, Cy2ModFreezeFrame>(pair);
 
-        double multiplier(Mod mod)
+        double multiplier(Mod mod) => calculator.CalculateFor([convert(mod)]);
+        double pair(Mod first, Mod second) => calculator.CalculateFor([convert(first), convert(second)]);
+
+        Mod convert(Mod mod)
         {
             var equivalent = standard.CreateModFromAcronym(mod.Acronym);
             equivalent.CopyCommonSettingsFrom(mod);
-            return calculator.CalculateFor([equivalent]);
+            return equivalent;
         }
     }
 }
