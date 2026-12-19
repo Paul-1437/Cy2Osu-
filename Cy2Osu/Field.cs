@@ -2,6 +2,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using CircularProgress = osu.Framework.Graphics.UserInterface.CircularProgress;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
@@ -96,6 +97,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both
     };
     private HoldBar bar;
+    private CircularProgress holdProgress;
     private readonly OsuSpriteText grade = new()
     {
         Anchor = Anchor.Centre, Origin = Anchor.Centre, Alpha = 0,
@@ -107,7 +109,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Font = FontUsage.Default.With(size: 16), Shadow = true
     };
     private HitResult pressGrade;
-    protected override double InitialLifetimeOffset => NoteLayout.Approach;
+    protected override double InitialLifetimeOffset => HitObject.Appearance.Approach;
 
     [BackgroundDependencyLoader]
     private void load()
@@ -115,9 +117,20 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         Size = new Vector2(HitObject.Diameter);
         Origin = Anchor.Centre;
         count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
-        head.Children = [ring, new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White }, core];
+        var rim = new Circle { RelativeSizeAxes = Axes.Both, Colour = Color4.White };
+        head.Children = [ring, rim, core];
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject);
-        if (bar?.Full == true) AddInternal(bar);
+        if (bar?.Full == true)
+        {
+            AddInternal(bar);
+            rim.Colour = Colour4.FromHex("442D1C");
+            head.Add(holdProgress = new CircularProgress
+            {
+                Anchor = Anchor.Centre, Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Both, Size = new Vector2(.97f),
+                InnerRadius = .15f, Colour = Colour4.FromHex("FFF7BD")
+            });
+        }
         AddInternal(head);
         if (bar?.Full == false) AddInternal(bar);
         AddInternal(count);
@@ -204,8 +217,16 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
         if (bar != null) bar.Scale = new Vector2(fit, 1);
         core.Colour = bar?.Full == true ? Colour4.FromHex("FFBD38") :
             chain ? Color4.Gold : bar != null ? Color4.MediumPurple : Color4.Teal;
-        Alpha = NoteLayout.Opacity(HitObject.StartTime - Time.Current);
-        bar?.SetProgress(Field.DrawHeight, held.HasValue ? Time.Current : HitObject.StartTime);
+        Alpha = HitObject.Appearance.Opacity(HitObject.StartTime - Time.Current);
+        updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
+    }
+
+    private void updateHold(double time)
+    {
+        if (bar == null) return;
+        bar.SetProgress(Field.DrawHeight, time);
+        if (holdProgress != null)
+            holdProgress.Progress = Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
@@ -219,7 +240,7 @@ public partial class Target(Pulse note) : DrawableHitObject<Pulse>(note)
             if (bar != null) bar.Alpha = 1;
             return;
         }
-        if (state == ArmedState.Hit) bar?.SetProgress(Field.DrawHeight, HitObject.EndTime);
+        if (state == ArmedState.Hit) updateHold(HitObject.EndTime);
         var (text, colour) = Result.Type switch
         {
             HitResult.Perfect => ("Perfect", Color4.Gold),
@@ -245,11 +266,8 @@ public partial class HoldBar : Container
     private readonly Sweep.Rail rail;
     private readonly float headY;
     public bool Full => rail.Full;
-    private readonly Box fill = new()
-    {
-        Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 28, Colour = Color4.Aquamarine
-    };
-    public float FilledHeight => fill.Height;
+    private readonly Box fill;
+    public float FilledHeight => fill?.Height ?? 0;
 
     public HoldBar(Sweep path, Pulse note)
     {
@@ -264,9 +282,6 @@ public partial class HoldBar : Container
         Rotation = rail.End < rail.Start ? 180 : 0;
         if (Full)
         {
-            fill.Width = 36;
-            fill.Colour = Colour4.FromHex("FFF4AD");
-            fill.Alpha = .85f;
             var stripes = new Container
             {
                 Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
@@ -279,9 +294,13 @@ public partial class HoldBar : Container
                     Anchor = Anchor.TopCentre, Origin = Anchor.Centre, RelativePositionAxes = Axes.Y,
                     Y = i / 36f, Rotation = -50, Size = new Vector2(68, 5), Colour = Colour4.FromHex("FFD451")
                 });
-            Children = [new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("FFF6CE") }, stripes, fill];
+            Children = [new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("FFF6CE") }, stripes];
             return;
         }
+        fill = new Box
+        {
+            Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = 28, Colour = Color4.Aquamarine
+        };
         Children =
         [
             new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("DAC9FF") },
@@ -296,6 +315,6 @@ public partial class HoldBar : Container
     {
         Y = (rail.Start - headY) * fieldHeight;
         Height = rail.Length * fieldHeight;
-        fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
+        if (fill != null) fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
     }
 }

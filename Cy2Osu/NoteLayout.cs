@@ -1,22 +1,24 @@
 namespace osu.Game.Rulesets.Cy2Osu;
 
-// Resolve positions once, before the player, autoplay and chord targeting read them.
-// All distances are measured in a reference playfield, then fitted to the viewport.
-public static class NoteLayout
+public readonly record struct NoteAppearance(float Diameter, double Approach, double FadeIn)
 {
-    public const double Approach = 550;
-    public const double FadeIn = 115;
-    public const float NormalDiameter = 112;
-    public const double Feedback = 360;
-    public const float Width = 1280, Height = 590;
-    private const float spacing = NormalDiameter + 10;
-    private const float edge = Width * .05f;
+    public static readonly NoteAppearance Normal = new(136, 850, 360);
+    public static readonly NoteAppearance HardRock = new(84, 550, 115);
 
-    public static float Opacity(double timeUntilHit)
+    public float Opacity(double timeUntilHit)
     {
         float t = (float)Math.Clamp((Approach - timeUntilHit) / FadeIn, 0, 1);
         return t * t * (3 - 2 * t);
     }
+}
+
+// Reserve space for normal notes so enabling Hard Rock never changes the chart.
+public static class NoteLayout
+{
+    public const double Feedback = 360;
+    public const float Width = 1280, Height = 590;
+    private static readonly float spacing = NoteAppearance.Normal.Diameter + 10;
+    private static readonly float edge = spacing / 2;
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
     {
@@ -25,7 +27,7 @@ public static class NoteLayout
         foreach (var note in notes)
         {
             token.ThrowIfCancellationRequested();
-            visible.RemoveAll(s => s.Note.EndTime + PulseWindows.Radius + Feedback < note.StartTime - Approach);
+            visible.RemoveAll(s => s.Note.EndTime + PulseWindows.Radius + Feedback < note.StartTime - NoteAppearance.Normal.Approach);
             var rail = sweep.HoldRail(note.StartTime, note.EndTime);
             var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
             // Prefer a clear gap. If the screen is saturated, relax spacing

@@ -64,7 +64,8 @@ public sealed class Sweep
 public class Pulse : HitObject, IHasDuration
 {
     public float Lane, Height;
-    public float Diameter = NoteLayout.NormalDiameter;
+    public NoteAppearance Appearance = NoteAppearance.Normal;
+    public float Diameter => Appearance.Diameter;
     public float Clearance = float.PositiveInfinity;
     public float RingDiameter => Math.Max(Diameter, Clearance * .94f);
     public float[] ChordHoldLanes = [];

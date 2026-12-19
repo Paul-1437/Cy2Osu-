@@ -10,7 +10,12 @@ Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through t
 
 **Any hit key works for any lane.** Try **Z X** or **A S K L**. You can mix letters, numbers, punctuation, arrows, editing and navigation keys, and the numeric keypad. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-Notes appear 550 ms before the beat with a 115 ms fade-in. Normal notes grow to 112 units across. Select **Hard Rock** in the difficulty increase mods for the previous 84-unit size and smaller cursor radius. Hit timing stays the same.
+Select **Hard Rock** under difficulty increase mods for smaller notes with less time to react. Both modes use the same positions, hit times and judgement windows.
+
+| Setting | Note diameter | Appears before the beat | Fade-in |
+| --- | ---: | ---: | ---: |
+| Normal | 136 units | 850 ms | 360 ms |
+| Hard Rock | 84 units | 550 ms | 115 ms |
 
 Settings lists the four primary inputs (D, F, J, K) and the mode switch. Extra keys work automatically during play. Older one-key shortcut entries are ignored.
 
@@ -18,7 +23,9 @@ Each note shows its own result. A press up to 30 ms early or late earns **Perfec
 
 For holds, timing appears on the first press. Completing the hold awards that press's grade. Releasing more than 65 ms early gives a miss. Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-Press two different keys for two simultaneous notes. For a purple hold, press at the round head and hold until the mint fill reaches the white end mark. Yellow striped bars span both boundaries. Press when the line reaches the gold head and hold until the bar fills. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
+For a purple hold, press at the round head and hold until the mint fill reaches the white end mark. For a yellow hold, press when the line reaches the gold head and hold until the ring around it closes. The striped bar stays visible as a guide.
+
+Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. The gold dot follows your horizontal position in Scan. Use the Auto mod to generate a Scan playthrough.
 
 ## Play on macOS
 
@@ -51,7 +58,7 @@ Copy only that DLL. To uninstall, quit lazer and remove that DLL from the rulese
 - The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
-- Ordinary holds span the distance the line travels between start and end. Holds starting, ending, or crossing at a sweep reversal use a full-height gold bar. Its fill follows the original duration and tempo changes.
+- Ordinary holds span the distance the line travels between start and end. Holds starting, ending, or crossing at a sweep reversal use a full-height gold bar. Their rings advance with elapsed hold time.
 - Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
 - Original geometric graphics. Star difficulty is a placeholder at zero. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
 
