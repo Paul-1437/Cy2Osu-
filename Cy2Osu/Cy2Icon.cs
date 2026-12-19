@@ -11,7 +11,8 @@ public sealed partial class Cy2Icon : CompositeDrawable
     private const float diameter = .86f;
     private const float stroke = 10f / 90;
     private const float gap = 5f / 90;
-    private const float arcHeight = (diameter - stroke) / 2 - gap;
+    // Leave a clear gap between the rounded ends and the centre stroke.
+    private static readonly float halfArc = MathF.Acos((stroke + gap) / ((diameter - stroke) / 2)) * 180 / MathF.PI;
 
     public Cy2Icon(bool enlarge = false)
     {
@@ -25,8 +26,8 @@ public sealed partial class Cy2Icon : CompositeDrawable
             Scale = new Vector2(enlarge ? 1.1f : 1),
             Children =
             [
-                arc(Anchor.TopCentre),
-                arc(Anchor.BottomCentre),
+                arc(0),
+                arc(180),
                 new Circle
                 {
                     Anchor = Anchor.Centre, Origin = Anchor.Centre,
@@ -36,18 +37,11 @@ public sealed partial class Cy2Icon : CompositeDrawable
         };
     }
 
-    // Clip parallel to the scan line so both gaps stay transparent on any background.
-    private static Container arc(Anchor edge) => new()
+    private static CircularProgress arc(float centreAngle) => new()
     {
-        Anchor = Anchor.Centre, Origin = edge,
-        RelativePositionAxes = Axes.Y, Y = edge == Anchor.TopCentre ? -diameter / 2 : diameter / 2,
-        RelativeSizeAxes = Axes.Both, Size = new Vector2(diameter, arcHeight),
-        Masking = true,
-        Child = new CircularProgress
-        {
-            Anchor = edge, Origin = edge,
-            RelativeSizeAxes = Axes.Both, Size = new Vector2(1, diameter / arcHeight),
-            Progress = 1, InnerRadius = 2 * stroke / diameter
-        }
+        Anchor = Anchor.Centre, Origin = Anchor.Centre,
+        RelativeSizeAxes = Axes.Both, Size = new Vector2(diameter),
+        Rotation = centreAngle - halfArc, Progress = halfArc / 180,
+        InnerRadius = 2 * stroke / diameter, RoundedCaps = true
     };
 }

@@ -182,13 +182,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
         head.Children = [rim, core];
         if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
-        if (bar?.Full == true)
+        if (bar != null)
         {
-            AddInternal(bar);
+            if (bar.Full) AddInternal(bar);
             if (!traceable) head.Add(holdProgress = new CircularProgress
             {
                 Anchor = Anchor.Centre, Origin = Anchor.Centre,
-                // Keep progress visible inside the gold centre, clear of the white rim.
+                // Keep progress inside the coloured centre, clear of the white rim.
                 RelativeSizeAxes = Axes.Both, Size = new Vector2(.72f),
                 InnerRadius = .18f, Colour = Colour4.White
             });
@@ -196,7 +196,12 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         AddInternal(head);
         // The tap outline crosses the filled centre during a successful press.
         AddInternal(ring);
-        if (bar?.Full == false) AddInternal(bar);
+        if (bar?.Full == false)
+        {
+            AddInternal(bar);
+            // Draw the full ring above the short bar where it crosses the head.
+            if (holdProgress != null) AddInternal(holdProgress.CreateProxy());
+        }
         AddInternal(count);
         AddInternal(timing);
     }
@@ -230,7 +235,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
 
     private void showTiming(double offset)
     {
-        if (bar != null && offset == 0) return;
+        if (bar != null && pressGrade != HitResult.Meh) return;
         int ms = (int)Math.Round(offset);
         if (bar == null && Math.Abs(ms) <= 15)
         {
@@ -334,9 +339,9 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     {
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
-        // Expand about the centre on contact, then return to normal width at the tail.
-        // Animate the entire striped rail together without moving its endpoints.
-        float widthScale = 1;
+        // Open the striped rail from the centre during the note's eased fade-in.
+        // On contact widen it further, then return to the shared column width.
+        float widthScale = bar.Full ? bar.Alpha : 1;
         if (bar.Full && held.HasValue && time > pressedAt && time < HitObject.EndTime)
         {
             double duration = HitObject.EndTime - pressedAt;
@@ -347,7 +352,9 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         // Keep the short rectangle proportional to the emerging head, with fixed vertical endpoints.
         bar.Scale = new Vector2(!bar.Full && !traceable ? head.Scale.X : viewportFit * widthScale, 1);
         if (holdProgress != null)
-            holdProgress.Progress = Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
+            holdProgress.Progress = !bar.Full && bar.Height > 0
+                ? bar.FilledHeight / bar.Height
+                : Math.Clamp((time - HitObject.StartTime) / HitObject.Duration, 0, 1);
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
@@ -396,7 +403,7 @@ public partial class HoldBar : Container
     private readonly float headY;
     public bool Full => rail.Full;
     public Colour4 HeadColour { get; }
-    private readonly Box fill;
+    private readonly Box fill, remaining;
     public float FilledHeight => fill?.Height ?? 0;
 
     public HoldBar(Sweep path, Pulse note, bool outlineOnly = false)
@@ -408,17 +415,14 @@ public partial class HoldBar : Container
         headY = path.At(note.StartTime);
         Anchor = Anchor.Centre;
         Origin = Anchor.TopCentre;
-        Width = Full ? 46 : 48;
+        Width = 48;
         Rotation = rail.End < rail.Start ? 180 : 0;
         HeadColour = Colour4.FromHex(Full ? "FFBD38" : rail.End < rail.Start ? "A15A8B" : "904948");
-        if (outlineOnly || !Full)
+        if (outlineOnly)
         {
             Masking = true;
             BorderColour = Colour4.FromHex(Full ? "FFD451" : "DAC9FF");
             BorderThickness = 3;
-        }
-        if (outlineOnly)
-        {
             // The mask draws the border over this transparent surface in Traceable.
             Child = new Box { RelativeSizeAxes = Axes.Both, Alpha = 0, AlwaysPresent = true };
             return;
@@ -428,7 +432,7 @@ public partial class HoldBar : Container
             var stripes = new Container
             {
                 Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
-                RelativeSizeAxes = Axes.Y, Width = 36, Masking = true
+                RelativeSizeAxes = Axes.Y, Width = Width - 10, Masking = true
             };
             stripes.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("754320") });
             for (int i = -2; i <= 38; i++)
@@ -440,15 +444,20 @@ public partial class HoldBar : Container
             Children = [new Box { RelativeSizeAxes = Axes.Both, Colour = Colour4.FromHex("FFF6CE") }, stripes];
             return;
         }
+        // Split the track at the sweep so the two translucent colours never stack.
+        Masking = true;
+        var hsv = HeadColour.ToHSV();
+        remaining = new Box
+        {
+            Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre,
+            RelativeSizeAxes = Axes.X, Colour = Colour4.White.Opacity(.75f)
+        };
         fill = new Box
         {
-            Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Width = Width - 8, Colour = Color4.Aquamarine
+            Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
+            RelativeSizeAxes = Axes.X, Colour = Colour4.FromHSV(hsv.X, hsv.Y * .8f, hsv.Z, .75f)
         };
-        Children =
-        [
-            new Box { RelativeSizeAxes = Axes.Both, Colour = HeadColour },
-            fill
-        ];
+        Children = [remaining, fill];
     }
 
     public void SetProgress(float fieldHeight, double time)
@@ -457,9 +466,13 @@ public partial class HoldBar : Container
         Height = rail.Length * fieldHeight;
         if (!Full)
         {
-            CornerRadius = Math.Min(10, Height / 2);
-            BorderThickness = Math.Min(3, Height / 4);
+            CornerRadius = Math.Min(Width, Height) / 2;
+            if (fill == null) BorderThickness = Math.Min(3, Height / 4);
         }
-        if (fill != null) fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
+        if (fill != null)
+        {
+            fill.Height = Height * (float)Math.Clamp((path.BeatAt(time) - startBeat) / durationBeats, 0, 1);
+            remaining.Height = Height - fill.Height;
+        }
     }
 }

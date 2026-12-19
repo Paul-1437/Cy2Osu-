@@ -107,7 +107,7 @@ Each note uses lazer's judgement effects, with osu!standard's Argon animations b
 
 An unplayed chain link earns **Meh** in every view. Other unplayed notes show **Miss**. Taps show **EARLY** in blue or **LATE** in orange with the difference in milliseconds. Taps within 15 ms show **ON TIME**.
 
-For all holds, the first press shows only **EARLY** or **LATE**. A press exactly on the beat has no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
+Short and long holds show **EARLY** or **LATE** only when the first press earns **Meh**. Perfect and Good presses have no timing label. Holding through the end keeps the press grade. Releasing early caps that grade according to how much of the note you held. Time before the note starts doesn't count.
 
 | Portion held before an early release | Best possible grade |
 | --- | --- |
@@ -117,7 +117,7 @@ For all holds, the first press shows only **EARLY** or **LATE**. A press exactly
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-The short-hold box fades in and widens with the round head. Press at the head and hold until the mint fill reaches the far end of the box. For a long hold, press when the line reaches the gold head. The striped bar widens on contact and narrows as you hold. Release when the ring closes and the bar returns to its starting width.
+For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds have a rounded white bar at 75% opacity. Its fill follows the note colour with 20% less saturation. The striped long-hold bar widens as it appears, expands again on contact and narrows as you hold.
 
 Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
 
@@ -143,7 +143,7 @@ If you prefer to open the folder yourself, use the [default data location](https
 ## Play your first map
 
 1. Select **Cy2Osu!** using the split circle with a bold horizontal line extending past both sides. Enable **Show converted** in song select.
-2. Choose an osu!standard difficulty. In Scan, tap **Z** or **X** when the line reaches a note. Hold the key for notes with a bar and press **Space** to try Guided or Aim.
+2. Choose an osu!standard difficulty. In Scan, tap **D** or **F** when the line reaches a note. Hold the key for notes with a bar and press **Space** to try Guided or Aim.
 
 ### Optional mania practice maps
 

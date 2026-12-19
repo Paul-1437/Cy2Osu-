@@ -62,13 +62,16 @@ foreach (double turn in new[] { 1500d, 2500d })
         bar.SetProgress(1000, (start + end) / 2);
         Check(!bar.Full && Math.Abs(bar.Height - rail.Length * 1000) < .01 &&
             Math.Abs(bar.FilledHeight - bar.Height / 2) < .01, "Boundary contact keeps the ordinary hold fill");
-        Check(bar.Masking && bar.CornerRadius == 10 && bar.BorderThickness == 3,
-            "Short holds should have a rounded outline in both directions");
-        Check(bar.Width == 48 && bar.Children.Count == 2 && bar.Children[1] is Box { Width: 40 },
-            "Short holds should contain only the background and widened fill, without end markers");
+        Check(bar.Masking && bar.CornerRadius == 24 && bar.BorderThickness == 0,
+            "Short holds should have round ends without a border in both directions");
+        Check(bar.Width == 48 && bar.Children.Count == 2 && bar.Children.All(c => c.RelativeSizeAxes == Axes.X && c.Width == 1) &&
+            Math.Abs(bar.Children.Sum(c => c.Height) - bar.Height) < .001,
+            "Track and fill should share the full width without overlapping");
         var expectedColour = Colour4.FromHex(rail.End < rail.Start ? "A15A8B" : "904948");
-        Check(bar.HeadColour == expectedColour && bar.Children[0].Colour.Equals((ColourInfo)expectedColour),
-            "Short hold head and box must match the direction of travel");
+        var hsv = expectedColour.ToHSV();
+        Check(bar.HeadColour == expectedColour && bar.Children[0].Colour.Equals((ColourInfo)Colour4.White.Opacity(.75f)) &&
+            bar.Children[1].Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y * .8f, hsv.Z, .75f)),
+            "White track with 75% opacity and a fill 20% less saturated than the head");
     }
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
@@ -86,7 +89,7 @@ using (var longBar = new HoldBar(sweep, new Pulse { StartTime = 1500, EndTime = 
 {
     longBar.SetProgress(1000, 3500);
     Check(longBar.Full && Math.Abs(longBar.Height - 840) < .01 && longBar.Rotation == 180, "Multiple reversals during a hold");
-    Check(longBar.Width == 46 && longBar.FilledHeight == 0 && longBar.CornerRadius == 0, "Yellow rail stays square without fill");
+    Check(longBar.Width == 48 && longBar.FilledHeight == 0 && longBar.CornerRadius == 0, "Yellow rail stays square without fill");
     longBar.SetProgress(1000, 5500);
     Check(longBar.FilledHeight == 0, "No column at completion");
 }
@@ -627,7 +630,8 @@ partial class Smoke : osu.Framework.Game
         {
             var slot = badge.ChildrenOfType<ConstrainedIconContainer>().Single();
             if (slot.Icon is not Cy2Icon icon || !icon.IsLoaded || icon.DrawWidth * icon.Scale.X <= 0 ||
-                icon.ChildrenOfType<Circle>().Single().Parent.Scale.X != 1)
+                icon.ChildrenOfType<Circle>().Single().Parent.Scale.X != 1 ||
+                icon.ChildrenOfType<CircularProgress>().Count(arc => arc.RoundedCaps) != 2)
                 throw new Exception("Missing Cy2Osu! result icon");
             Console.WriteLine("PASS native difficulty badge with the Cy2Osu! icon");
         }, 200);
@@ -656,7 +660,7 @@ partial class Smoke : osu.Framework.Game
                 float expected = NoteAppearance.Normal.Opacity(900 - delay);
                 if (shortHold.Bar.Full || Math.Abs(shortHold.Bar.Alpha - expected) > .03f ||
                     shortHold.Bar.Alpha != shortHold.Head.Alpha || shortHold.Bar.Alpha != tap.Head.Alpha ||
-                    shortHold.Alpha != 1 || shortHold.Bar.BorderThickness <= 0 ||
+                    shortHold.Alpha != 1 || shortHold.Bar.BorderThickness != 0 ||
                     shortHold.Bar.Scale.X != shortHold.Head.Scale.X || shortHold.Bar.Scale.Y != 1)
                     throw new Exception($"Short bar and head should fade together at {delay} ms, got {shortHold.Bar.Alpha}, {shortHold.Head.Alpha}");
             }, delay);
@@ -708,6 +712,39 @@ partial class Smoke : osu.Framework.Game
         }, deadline + 300);
     }
 
+    private void checkHoldTiming()
+    {
+        var holds = new TestField();
+        Add(holds);
+        foreach (int duration in new[] { 500, 2400 })
+        foreach (int od in new[] { 5, 10 })
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var windows = new PulseWindows(od);
+            int good = (int)windows.WindowFor(HitResult.Good);
+            int meh = (int)windows.WindowFor(HitResult.Meh);
+            foreach (int distance in new[] { good, good + 1, meh, meh + 1 })
+            {
+                // Place fractional-frame note times around a single, fixed input frame.
+                double start = Time.Current + 500 - sign * distance;
+                var note = new Pulse { StartTime = start, Duration = duration, Lane = .5f, Height = holds.Path.At(start) };
+                note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty { OverallDifficulty = od });
+                var target = new TestTarget(note);
+                holds.Add(target);
+                Scheduler.AddDelayed(() =>
+                {
+                    if (target.Accepts(Time.Current) != (distance <= meh))
+                        throw new Exception($"Unexpected hold acceptance at OD {od}, {sign * distance} ms");
+                    if (target.Accepts(Time.Current)) target.Press(Button.One);
+                    string expected = distance > good && distance <= meh ? sign < 0 ? "EARLY" : "LATE" : "";
+                    if (target.Feedback != expected)
+                        throw new Exception($"Hold at OD {od}, {sign * distance} ms showed '{target.Feedback}', expected '{expected}'");
+                }, 500);
+            }
+        }
+        Scheduler.AddDelayed(() => Console.WriteLine("PASS short and long hold timing at both edges of Meh, OD 5 and 10"), 510);
+    }
+
     private void checkPartialHolds(double start)
     {
         var holds = new TestField();
@@ -722,17 +759,17 @@ partial class Smoke : osu.Framework.Game
             Scheduler.AddDelayed(() =>
             {
                 target.Press(Button.One);
-                if (target.Feedback != (offset < 0 ? "EARLY" : "LATE"))
-                    throw new Exception($"Hold press should only show timing direction, got '{target.Feedback}'");
+                if (target.Feedback != "")
+                    throw new Exception("Accurate hold presses should have no timing text, even on partial holds");
             }, delay + offset);
             Scheduler.AddDelayed(() => target.Release(Button.One), delay + duration * fraction);
             Scheduler.AddDelayed(() =>
             {
                 holds.CheckJudgement(target, grade);
                 if (target.Bar.Full != (duration == 2400) ||
-                    (target.Progress ?? target.Bar.FilledHeight / target.Bar.Height) >= 1)
+                    target.Progress is not (> 0 and < 1))
                     throw new Exception("Partial hold should keep its actual progress when released");
-                Console.WriteLine($"PASS {duration} ms hold at {fraction:P0}, {target.Feedback}, {grade}");
+                Console.WriteLine($"PASS {duration} ms hold at {fraction:P0}, {grade}");
             }, delay + duration * fraction + 80);
         }
         schedule(.2f, 500, -20, .65, HitResult.Meh);
@@ -846,6 +883,7 @@ partial class Smoke : osu.Framework.Game
         keyboard.Add(new TestBindings { Child = field = new TestField() });
         double start = Time.Current + 350;
         checkMissFade(start);
+        checkHoldTiming();
         checkPartialHolds(start + 50);
         var chart = new Beatmap<Pulse>();
         var tc = new Cy2Ruleset().CreateModFromAcronym("TC");
@@ -909,7 +947,7 @@ partial class Smoke : osu.Framework.Game
         float approachDiameter = 0;
         float scanRing = 0;
         float barLength = 0;
-        float restingWidth = 0;
+        float restingWidth = 0, openingWidth = 0;
         void checkFixed()
         {
             if (sustained.X != sustained.HitObject.Lane * field.DrawWidth ||
@@ -930,17 +968,18 @@ partial class Smoke : osu.Framework.Game
             if (!float.IsFinite(scaled + standardSize) || Math.Abs(scaled - slot.DrawHeight) > .01f ||
                 Math.Abs(scaled - standardSize) > .01f || iconLine.DrawWidth != icon.DrawWidth)
                 throw new Exception($"Toolbar strikethrough should span the osu!standard slot ({scaled} vs {standardSize})");
-            if (arcs.Length != 2 || arcs[0].Anchor != Anchor.TopCentre || arcs[1].Anchor != Anchor.BottomCentre ||
+            if (arcs.Length != 2 || Math.Abs(arcs[1].Rotation - arcs[0].Rotation - 180) > .001 ||
                 iconLine.DrawHeight * icon.Scale.Y < 2.4f)
                 throw new Exception("Expected two opposing arcs and a bold scan line");
             foreach (var arc in arcs)
             {
-                var clip = (Container)arc.Parent;
-                float gap = Math.Abs(clip.DrawPosition.Y) - clip.DrawHeight - iconLine.DrawHeight / 2;
-                if (!clip.Masking || gap * icon.Scale.Y < 1 || Math.Abs(arc.DrawWidth - arc.DrawHeight) > .001f ||
+                double radius = (arc.DrawWidth - iconLine.DrawHeight) / 2;
+                double gap = radius * Math.Cos(arc.Progress * Math.PI) - iconLine.DrawHeight;
+                if (!arc.RoundedCaps || Math.Abs(Math.IEEERemainder(arc.Rotation + 180 * arc.Progress, 180)) > .001 ||
+                    gap * icon.Scale.Y < 1 || Math.Abs(arc.DrawWidth - arc.DrawHeight) > .001f ||
                     Math.Abs(arc.DrawWidth / iconLine.DrawWidth - .86f) > .001f ||
                     Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - iconLine.DrawHeight) > .001f)
-                    throw new Exception("Keep equal strokes, horizontal overhang and a clear gap on each side of the line");
+                    throw new Exception($"Expected rounded arcs and equal strokes, got angle {arc.Rotation}, sweep {arc.Progress}, gap {gap}");
             }
             if (!a.Core.Colour.Equals((ColourInfo)Colour4.FromHex("43877E")))
                 throw new Exception("Downward taps should be teal");
@@ -960,7 +999,7 @@ partial class Smoke : osu.Framework.Game
             }
             var rails = traceField.ChildrenOfType<HoldBar>().ToArray();
             if (rails.Length != 2 || rails.Count(rail => rail.Full) != 1 || rails.Any(rail =>
-                rail.Width != (rail.Full ? 46 : 48) || !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
+                rail.Width != 48 || !rail.Masking || rail.BorderThickness <= 0 || (rail.CornerRadius > 0) == rail.Full ||
                 rail.Children.Single() is not Box { Alpha: 0, AlwaysPresent: true, IsPresent: true }))
                 throw new Exception("Expected a hollow round-cornered short rail and a square-cornered yellow rail");
             Console.WriteLine("PASS toolbar icon, first Traceable note, tap and both hold outlines");
@@ -970,7 +1009,7 @@ partial class Smoke : osu.Framework.Game
                 || boundary.Bar.Alpha is <= 0 or >= 1 || boundary.Head.Alpha != boundary.Bar.Alpha || boundary.Progress != 0)
                 throw new Exception($"Expected fading full-height hold, got {boundary.Bar.Alpha}, {boundary.Bar.DrawHeight}");
             barLength = sustained.Bar.DrawHeight;
-            restingWidth = boundary.Bar.Scale.X;
+            openingWidth = boundary.Bar.Scale.X;
             if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
                 throw new Exception("Expected 3x duration bar before key press");
             var limits = field.Limits;
@@ -986,6 +1025,10 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() => keyboard.Key(Key.S), 135);
         Scheduler.AddDelayed(() =>
         {
+            restingWidth = boundary.Bar.Scale.X;
+            if (openingWidth <= 0 || openingWidth >= restingWidth || boundary.Bar.Width != b.Bar.Width ||
+                boundary.Bar.Scale.Y != 1 || boundary.Bar.X != 0 || boundary.Bar.Origin != Anchor.TopCentre)
+                throw new Exception("The striped column should open from the centre to the width of a short hold");
             if (a.Ring.Width >= scanRing || a.Ring.Width <= a.Diameter)
                 throw new Exception("Scan outline should close on the growing note");
             if (!gold.IsHit) throw new Exception("S should tap a gold link without mouse movement");
@@ -1019,6 +1062,11 @@ partial class Smoke : osu.Framework.Game
         }, 410);
         Scheduler.AddDelayed(() =>
         {
+            if (b.Progress is not (> .47 and < .53) || Math.Abs(b.Progress.Value - b.Bar.FilledHeight / b.Bar.Height) > .001)
+                throw new Exception("The short hold ring should match the column at halfway");
+        }, 550);
+        Scheduler.AddDelayed(() =>
+        {
             if (field.Plate.Alpha != 0) throw new Exception("Plate should hide outside Scan");
             if (tap.Approach != 850 || tap.Head.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
                 throw new Exception("Incorrect normal fade or HR approach");
@@ -1032,7 +1080,7 @@ partial class Smoke : osu.Framework.Game
         }, 725);
         Scheduler.AddDelayed(() =>
         {
-            if (b.Progress != null || b.Bar.FilledHeight <= 0) throw new Exception("Short hold lost its column");
+            if (b.Progress != 1 || b.Bar.FilledHeight != b.Bar.Height) throw new Exception("Short hold should complete its ring and column");
             field.CheckJudgement(b, HitResult.Perfect);
             if (!b.IsHit || field.Guide < .9f) throw new Exception("Hold completion or guide transition");
             if (tap.Ring.Alpha < .9f || tap.Ring.Width <= tap.Diameter || sustained.Ring.Alpha != 0)
