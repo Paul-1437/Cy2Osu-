@@ -26,6 +26,7 @@ public static class NoteLayout
 {
     public const double Feedback = 360;
     public const float Width = 1280, Height = 590;
+    public const float RingRatio = 1.5f;
     public const float SidePadding = .05f;
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
@@ -54,14 +55,6 @@ public static class NoteLayout
                 if (first < visible.Count && visible[first].Note.StartTime == note.StartTime) break;
             }
             note.Lane = (x ?? desired) / Width;
-            // Approach rings can contract in crowded passages. Heads stay full size.
-            note.Clearance = 2 * (Math.Min(note.Lane, 1 - note.Lane) - SidePadding) * Width;
-            foreach (var other in visible)
-            {
-                float gap = Math.Max(current.VerticalGap(other), Math.Abs(note.Lane - other.Note.Lane) * Width);
-                note.Clearance = Math.Min(note.Clearance, gap);
-                other.Note.Clearance = Math.Min(other.Note.Clearance, gap);
-            }
             visible.Add(current);
         }
     }

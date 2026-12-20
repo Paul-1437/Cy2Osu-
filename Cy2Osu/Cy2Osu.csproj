@@ -1,1 +1,14 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><AssemblyName>osu.Game.Rulesets.Cy2Osu</AssemblyName></PropertyGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>osu.Game.Rulesets.Cy2Osu</AssemblyName>
+    <Product>Cy2Osu!</Product>
+    <Version>1.0.0</Version>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Cy2Osu</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="sh_Cy2Oval.fs" LogicalName="$(AssemblyName).Shaders.sh_Cy2Oval.fs" />
+  </ItemGroup>
+</Project>

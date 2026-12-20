@@ -2,23 +2,26 @@
 
 [Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
 
-Experimental desktop ruleset for osu!(lazer). Press **Space** to cycle through three views. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of notes and approach rings. The line still spans the screen.
+Community desktop ruleset for osu!(lazer). See the [1.0.0 release notes](RELEASE.md) for compatibility and installation. Play starts in **Cy2** with a plain white judgement line. Press **M** or tap the mode label at the top left to switch between Cy2 and Cy2catch. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of note heads. The line still spans the screen.
 
 | View | How to play |
 | --- | --- |
-| Scan | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
-| Guided | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
-| Aim | Tap standard notes anywhere. Point at holds and chain links when pressing. A number shows how many keys to press. |
+| Cy2catch | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
+| Cy2 | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
 
-**Steer the yellow strip in Scan** with the mouse or hold **Z / ←** to move left and **X / →** to move right. Line up the centre of a gold link anywhere along the strip as the line reaches it. Releasing the keys leaves the strip in place until you move the mouse horizontally.
+**Touch controls** work on devices where lazer delivers native touch events. Tap a note head when the line reaches it. For a hold, keep that finger down until the progress ring closes. Use separate fingers for simultaneous notes. Lifting one finger releases only its own hold.
 
-**Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Guided and Aim. Space switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
+In **Cy2catch**, touch a yellow link or slide through it during its hit window to score Perfect immediately. No particular swipe direction or speed is required. A finger already covering the link catches it when the window opens. Gold long holds still need a press and hold. The yellow strip hides during touch play and returns when you steer with the mouse or keys.
 
-**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links and holds that cross a reversal have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. Both circles are fully opaque between fades.
+**Steer the yellow strip in Cy2catch** with the mouse or hold **Z / ←** to move left and **X / →** to move right. Line up the centre of a gold link anywhere along the strip as the line reaches it. Releasing the keys leaves the strip in place until you move the mouse horizontally.
 
-The approach ring starts at 1.5 times the note's initial radius and expands until the last 110 ms before the beat. It then contracts quickly into the note. The note itself stays full-sized or continues growing. Near the edge or in a crowd, the ring expands only as far as the available space allows.
+**Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Cy2. M switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Unplayed notes fade out over 240 ms after their hit window closes.
+**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links in Cy2catch and holds that cross a reversal have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. The circular parts fade in from spawn until the early edge of the Good window, which depends on the note’s timing difficulty.
+
+The thin approach ring follows the visible head at 1.5 times its diameter, even in a crowd or near an edge. It reaches 75% opacity at the early Good boundary. Contraction starts 130 ms before the beat and ends 30 ms after it. The head itself stays full-sized or continues growing. Thin rings can cross in tight chords or extend into the side margins.
+
+When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Taps fade out in place over 300 ms, starting 200 ms before the miss deadline and finishing 100 ms after it. If the fades would overlap, the outgoing fade starts at the early Good boundary instead. You can still hit them throughout the usual timing window. Uncaught chain links and unpressed short holds fade out over 240 ms after their hit window closes. Uncaught links still score Meh.
 
 Song select shows **Taps**, **Short Holds** and **Long Holds** for the converted difficulty. Taps include chain links. A hold counts as long if the judgement line reverses during it. The three counts add up to the number of playable notes.
 
@@ -32,7 +35,7 @@ Select **Hard Rock** for smaller notes, shorter previews and osu!standard's Hard
 
 ## Practice mods
 
-Open **Mods** in song select. Cy2Osu! supports 19 mods locally. See the [compatibility review](MOD-COMPATIBILITY.md) for the tested client version, coverage and online limitations.
+Open **Mods** in song select. Cy2Osu! supports 19 practice and automation mods plus Local Replay. See the [compatibility review](MOD-COMPATIBILITY.md) for the tested client version, coverage and online limitations.
 
 | Mod | Default | Settings |
 | --- | --- | --- |
@@ -68,8 +71,8 @@ Leave a setting off to keep its usual behaviour. For example, if you only change
 Open **Mods → Difficulty Increase** to select visibility mods.
 
 - **Hidden (HD)** removes approach rings and fades notes before the beat. Enable **Only fade approach circles** to keep the note bodies visible. Held notes show their progress once pressed.
-- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the expanding and contracting approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. Timing feedback and grades still appear.
-- **Flashlight (FL)** lights a circle around the mouse in all three views. The light trails the cursor, shrinks at 100 and 200 combo, widens during breaks and dims while you hold a note. The settings let you change its size, turn combo scaling off and adjust follow delay from 120 to 1,200 ms.
+- **Traceable (TC)** keeps the first note fully visible. For every later note, follow the expanding and contracting approach circle. Holds keep a hollow rail and a head outline until you finish or miss them. On long holds, a white progress ring fills inside the outline. Release when the ring closes. Timing feedback and grades still appear.
+- **Flashlight (FL)** lights a wide oval centred on the judgement line in both views. Both ends stay lit as the oval gets thinner at 100 and 200 combo. It expands during breaks and dims while you hold a note. You can change the height or turn combo scaling off. Legacy follow delay is retained for older replay settings and has no effect on movement.
 
 These mods change visibility and scoring. The current star formula does not estimate the extra difficulty of playing with limited visibility.
 
@@ -77,7 +80,8 @@ These mods change visibility and scoring. The current star formula does not esti
 
 | Mod | Behaviour |
 | --- | --- |
-| Autoplay (AT) | Watch an automated Scan playthrough. |
+| Local Replay (LR) | Watch a saved play on this computer. |
+| Autoplay (AT) | Starts in Cy2catch. Press M or tap the mode label to switch while Autoplay keeps playing. |
 | Cinema (CN) | Play the beatmap in the background with the playfield and HUD hidden. |
 | Muted (MU) | Fade music with combo. Configure the combo threshold, inverse muting, hitsounds and metronome. |
 | Freeze Frame (FR) | Reveal a combo together. Maps without combo changes reveal one four-beat sweep at a time. |
@@ -87,9 +91,31 @@ These mods change visibility and scoring. The current star formula does not esti
 
 Grow and Deflate hide the approach rings. Adjust the starting scale in the mod settings. Both reach the usual size on the beat and keep the same judgement windows.
 
+## Watch and manage local replays
+
+Touch recordings save each finger’s position relative to the playfield. Keyboard and mouse recordings keep their existing format.
+
+Recordings from the original three-mode version start in Cy2catch and play former Aim sections in Cy2. Those sections may score differently because cursor checks have been removed.
+
+Finish a play through the results screen to save it automatically. Autoplay, Cinema and replay playback do not create new recordings.
+
+- Select **Watch Replay** on the results screen to play that attempt again. On the classic results screen, this and **Replays** share the space normally used for the replay download button.
+- Select **Replays** there or search Settings for **Browse local replays** under Cy2Osu! to open the library. The browser lists the newest recordings first, five per page, with the song, difficulty, local date and time, score, accuracy, max combo and mods. **Watch** loads the recorded difficulty and settings.
+- Select **Delete** and then **Delete file** to remove the recording and its details. **Cancel** keeps both. Deleting a recording leaves the score in lazer.
+- Confirming **Settings → Maintenance → Delete all scores** also removes all local Cy2Osu! recordings, score details and timing samples, including older recordings left in the previous folder. Back up any replays you want to keep first.
+- You can still use **Mods → Automation → Local Replay (LR)** on the same difficulty with matching mods, speed and any Target Practice seed. Recording 1 is the latest matching play. Choose up to 100, then turn LR off to play again.
+
+### Storage and migration
+
+Use **Settings → Open osu! folder**. Recordings live in `Cy2Osu/Replays/` under that folder, including when you use a custom data location. Each chart and mod setup has its own subfolder. Back up the `.cy2r` input files together with their matching `.json` score details and `.timing.json` timing samples. The browser reads these files locally. They are separate from online replays.
+
+The ruleset automatically migrates earlier recordings from the operating system’s local application data folder. It verifies the copied bytes before removing the original and preserves conflicting files. Older recordings contain inputs only. The browser tries to recover their details from a matching local score and chart. If it cannot, use LR on the original difficulty with the original settings. A score with no recorded inputs cannot be reconstructed.
+
+Playback uses the current ruleset. The original beatmap must be installed, and changes to chart conversion can prevent a match. For the most faithful playback, watch from the start. Seeking or changing the aspect ratio may affect judgements.
+
 ## Star ratings
 
-Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. All three views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
+Cy2Osu! estimates difficulty from note density, simultaneous presses, sustained holds, reading time, note size and timing precision. Both views share the same rating. Easy, Half Time, Double Time, Hard Rock and changes to AR or OD affect stars. HP and No Fail only affect survival and scoring. The star scale is experimental and specific to this ruleset.
 
 The scale adds 15% to the portion of the rating above 3★. For example, 6★ becomes 6.45★ and 8★ becomes 8.75★. Ratings at or below 3★ stay unchanged.
 
@@ -142,9 +168,15 @@ Short and long holds show **EARLY** or **LATE** only when the first press earns 
 
 Automatic catches award Perfect without a key timing label. Lazer’s hit-error meter records final judgements, including the end of a hold.
 
-For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short holds fade in at a fixed width and fade out only if left unpressed. Once pressed, they disappear on release or completion. Their rounded white bars reach 75% opacity. The fill uses the note colour with 50% less saturation and 40% more brightness. The striped long-hold bar opens gradually throughout the approach, widens smoothly on contact and squeezes down to a thin line at the end.
+### Timing Distribution
 
-Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. In Aim, pointing at any one of the simultaneous hold heads lets you play all of them. Use the Auto mod to generate a Scan playthrough.
+On the results screen, bars left of zero show early presses and bars right of zero show late presses. **Average Hit Error** gives the average timing bias in milliseconds. **Unstable Rate** measures timing spread. Lower values mean more consistent timing.
+
+The graph uses the initial press for successful holds, even if an early release lowered the final grade. It also includes taps and manually hit links. Misses, automatic catches and unpressed links are excluded. The bars use osu!standard’s colours for the equivalent timing windows. New local recordings save these samples with the replay. For older recordings, watch the replay to generate a fresh results panel.
+
+For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short bars fade in over 720 ms at full length and width with both ends fixed. Faster approaches cap the fade at 85% of the approach time. Short bars normally reach 75% opacity. A press brightens the bar to 100% over 60 ms, then it settles back over 150 ms. The bar and head fade out in place over 160 ms on success or 240 ms on a miss, including a missed early release. The fill uses the note colour with 50% less saturation and 40% more brightness. The striped long-hold bar opens gradually to its full playing width by the beat. Pressing early keeps the opening animation running. The bar then narrows to a thin line at the end.
+
+Press two different keys for two simultaneous notes. For mixed chords, presses are assigned from left to right. Use the Auto mod to generate a Cy2catch playthrough.
 
 ## Install Cy2Osu!
 
@@ -168,7 +200,7 @@ If you prefer to open the folder yourself, use the [default data location](https
 ## Play your first map
 
 1. Select **Cy2Osu!** using the split circle with a bold horizontal line extending past both sides. Enable **Show converted** in song select.
-2. Choose an osu!standard difficulty. In Scan, tap **D** or **F** when the line reaches a note. Hold the key for notes with a bar and press **Space** to try Guided or Aim.
+2. Choose an osu!standard difficulty. In Cy2, tap **D** or **F** when the line reaches a note. Hold the key for notes with a bar and press **M** to try Cy2catch.
 
 ### Optional mania practice maps
 
@@ -229,20 +261,26 @@ cp Cy2Osu/bin/Release/net10.0/osu.Game.Rulesets.Cy2Osu.dll "$HOME/Library/Applic
 
 Tests run a headless playfield and optionally decode supplied files through lazer's playable beatmap pipeline. An argument beginning with @ reads a list of file paths, one per line.
 
-## Prototype choices
+## Package a desktop release
+
+Use Python 3.9+ and the .NET 10 SDK. Set `LazerDir` to the absolute path of the compatible client assemblies, using the platform instructions above. The macOS default is detected automatically. Run `python3 release.py` or `py -3 release.py` on Windows. Add `@maps.txt` to include a list of absolute beatmap paths.
+
+The script stages public source files in a temporary folder, builds with warnings treated as errors, checks the assembly and runs the headless tests. It writes the standalone DLL, desktop ZIP, matching source ZIP and SHA-256 list under `dist/Cy2Osu-1.0.0/`. Publish the matching source alongside the binary. Do not upload the build output folder or the entire working directory.
+
+## Gameplay details
 
 - Four beats per sweep, continuous through tempo changes. Slider velocity changes are ignored.
 - The converter keeps the first four notes starting at each timestamp. Holds started earlier do not use up those four slots.
-- The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text and limits approach ring size. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
+- The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
-- Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Scan.
+- Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Cy2catch.
 - A single-direction hold uses mauve (`#A15A8B`) for upward travel and red (`#904948`) for downward travel, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
-- Space changes views over 360 ms. Standard taps ignore cursor position throughout. Aim checks the cursor for holds and chain links from the midpoint of its transition.
-- Original geometric graphics. Custom skin support, saved player replays, and tuning the chart patterns and hit windows are future work. Autoplay frame generation is tested separately from playback.
+- M toggles the yellow catch strip. The judgement line stays full width in both modes.
+- Original geometric graphics. Custom skin support and tuning the chart patterns and hit windows are future work.
 
 ## References
 
-Cy2Osu! uses lazer's [Traceable mod](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModTraceable.cs) and [Flashlight overlay](https://github.com/ppy/osu/blob/master/osu.Game/Rulesets/Mods/ModFlashlight.cs). The cursor movement and dimming follow [osu!standard's Flashlight](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModFlashlight.cs) with holds in place of slider tracking.
+Cy2Osu! uses lazer's [Traceable mod](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModTraceable.cs) and [Flashlight overlay](https://github.com/ppy/osu/blob/master/osu.Game/Rulesets/Mods/ModFlashlight.cs). The oval tracks the line directly. Hold dimming follows [osu!standard's Flashlight](https://github.com/ppy/osu/blob/master/osu.Game.Rulesets.Osu/Mods/OsuModFlashlight.cs) with holds in place of slider tracking.
 
 The [osu! wiki on game modes](https://osu.ppy.sh/wiki/en/Game_mode) describes desktop rulesets. See [converts](https://osu.ppy.sh/wiki/en/Beatmap/Converts) for native conversion behaviour and [ppy/osu](https://github.com/ppy/osu) for the ruleset templates and API.
 

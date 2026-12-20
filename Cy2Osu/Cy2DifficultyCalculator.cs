@@ -30,7 +30,7 @@ public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap m
     protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         => new(mods, skills[0].DifficultyValue()) { MaxCombo = beatmap.HitObjects.Count };
 
-    // All three views share one rating since taps require no cursor travel.
+    // Both views share one rating since taps require no cursor travel.
     private sealed class Tapping(Mod[] mods) : Skill(mods)
     {
         private readonly PriorityQueue<double, double> releases = new();

@@ -2,10 +2,13 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <LazerDir Condition="'$(LazerDir)' == ''">/Applications/osu!.app/Contents/MacOS</LazerDir>
+    <LazerDir Condition="'$(LazerDir)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">/Applications/osu!.app/Contents/MacOS</LazerDir>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="$(LazerDir)/osu.Game.Rulesets.Osu.dll" />
     <Reference Include="$(LazerDir)/Realm.dll;$(LazerDir)/osu.Game.dll;$(LazerDir)/osu.Framework.dll;$(LazerDir)/osuTK.dll;$(LazerDir)/osu.Game.Rulesets.Mania.dll" />
   </ItemGroup>
+  <Target Name="CheckLazerDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="!Exists('$(LazerDir)/osu.Game.dll')" Text="Set LazerDir to the directory containing the desktop lazer assemblies. See README.md." />
+  </Target>
 </Project>
