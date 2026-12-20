@@ -13,12 +13,12 @@ namespace osu.Game.Rulesets.Cy2Osu;
 // have no online ID, so lazer substitutes a question mark and skips CreateIcon.
 public static class Cy2ResultsIcon
 {
-    internal static void Attach(Player player)
+    internal static void Attach(Player player, Func<ReplayEntry> save, Func<TimingSample[]> timings)
     {
-        player.OnShowingResults += () => watchNextScreen(player);
+        player.OnShowingResults += () => watchNextScreen(player, save(), timings());
     }
 
-    private static void watchNextScreen(Player player)
+    private static void watchNextScreen(Player player, ReplayEntry entry, TimingSample[] timings)
     {
         var stack = player.FindClosestParent<ScreenStack>();
         if (stack == null) return;
@@ -28,7 +28,11 @@ public static class Cy2ResultsIcon
         {
             stack.ScreenPushed -= onPush;
             if (previous == player && next is ResultsScreen results)
+            {
+                TimingDistribution.Attach(results.Score, timings);
                 watchForBadge(results);
+                if (entry != null) ReplayControls.Attach(results, entry);
+            }
         }
     }
 

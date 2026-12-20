@@ -26,17 +26,35 @@ public partial class Field(Sweep sweep, float? catcherWidth = null) : Playfield,
     private float plateLane = .5f;
     private float? lastMouseX;
     private const float fieldWidthsPerSecond = 1.5f;
-    private readonly Circle pointer = new() { Origin = Anchor.Centre, Size = new Vector2(18), Colour = Color4.Gold };
     private readonly SpriteText label = new() { X = 16, Font = FontUsage.Default.With(size: 18) };
     private readonly SweepBoundary top = new(true), bottom = new(false);
     private readonly HashSet<Button> down = [];
-    private int mode;
-    public float Aim { get; private set; }
-    public float Guide { get; private set; }
+    private readonly Dictionary<Pulse, (double Offset, HitResult Grade, double Rate)> presses = new();
+
+    internal TimingSample[] Timings(IReadOnlyList<osu.Game.Rulesets.Objects.HitObject> notes)
+    {
+        var samples = new List<TimingSample>(presses.Count);
+        for (int i = 0; i < notes.Count; i++)
+            if (notes[i] is Pulse pulse && presses.TryGetValue(pulse, out var press))
+                samples.Add(new TimingSample(i, press.Offset, press.Grade, press.Rate));
+        return samples.ToArray();
+    }
+
     public Sweep Path { get; } = sweep;
-    public float Scan => Path.At(Time.Current);
+    internal float JudgementY => line.Y;
+    public float SweepPosition => Path.At(Time.Current);
     public Vector2 Mouse => ToLocalSpace(GetContainingInputManager().CurrentState.Mouse.Position);
-    public bool CatchChains => mode == 0;
+    internal bool Automated { get; init; }
+    public bool CatchChains { get; private set; }
+
+    // Old recordings start in Cy2catch and have two manual steps per cycle.
+    private int? legacyStep;
+    internal void StartCatchReplay(bool legacy)
+    {
+        legacyStep = legacy ? 0 : null;
+        CatchChains = true;
+        updateLabel();
+    }
     internal float ViewportFit => Math.Min(1, Math.Min(DrawWidth / NoteLayout.Width, DrawHeight / NoteLayout.Height));
     internal bool Covers(float x) => Math.Abs(plate.X - x) <= plate.Width / 2;
     private IEnumerable<Target> active => HitObjectContainer.AliveObjects.OfType<Target>();
@@ -51,9 +69,12 @@ public partial class Field(Sweep sweep, float? catcherWidth = null) : Playfield,
         var pool = new JudgementPooler<Cy2Judgement>(
             [HitResult.Perfect, HitResult.Good, HitResult.Meh, HitResult.Miss],
             j => text.Add(j.ProxiedAboveHitObjectsContent));
-        AddRangeInternal([top, bottom, line, effects, HitObjectContainer, text, plate, pointer, label, pool]);
+        AddRangeInternal([top, bottom, line, effects, HitObjectContainer, text, plate, label, pool]);
+        RevertResult += result => presses.Remove((Pulse)result.HitObject);
         NewResult += (target, result) =>
         {
+            if (target is Target hit && hit.PressGrade != HitResult.None && result.Type.IsHit())
+                presses[hit.HitObject] = (hit.PressOffset, hit.PressGrade, result.GameplayRate ?? 1);
             if (!DisplayJudgements.Value || !target.DisplayResult || target is not Target note) return;
             var judgement = pool.Get(result.Type, j =>
             {
@@ -73,24 +94,32 @@ public partial class Field(Sweep sweep, float? catcherWidth = null) : Playfield,
         protected override Drawable CreateDefaultJudgement(HitResult result) => new ArgonJudgementPiece(result);
     }
 
-    private void updateLabel() => label.Text = new[] { "SCAN", "GUIDED", "AIM" }[mode] + "   ·   SPACE to switch";
+    internal void ShowReplayError(string reason) => AddInternal(new SpriteText
+    {
+        Anchor = Anchor.Centre, Origin = Anchor.Centre, Depth = -100,
+        Text = reason + "   ·   Esc to return", Font = FontUsage.Default.With(size: 26)
+    });
+
+    private string modeHint = "M";
+    internal void SetModeHint(string hint)
+    {
+        modeHint = hint;
+        updateLabel();
+    }
+
+    private void updateLabel() => label.Text = (CatchChains ? "Cy2catch" : "Cy2") + "   ·   " + modeHint + " / TAP";
 
     protected override void Update()
     {
         base.Update();
-        float step = (float)Math.Clamp(Time.Elapsed / 360, 0, 1);
-        Aim = Math.Clamp(mode == 2 ? Aim + step : Aim - step, 0, 1);
-        Guide = Math.Clamp(mode == 1 ? Guide + step : Guide - step, 0, 1);
-        top.Alpha = bottom.Alpha = 1 - Aim;
-        var start = new Vector2(DrawWidth * .5f, DrawHeight * Scan);
-        var screenMouse = GetContainingInputManager().CurrentState.Mouse.Position;
-        var mouse = ToLocalSpace(screenMouse);
-        line.Position = Vector2.Lerp(start, mouse, Aim);
-        line.Size = new Vector2(DrawWidth * (1 - Aim), 3);
-        pointer.Position = Vector2.Lerp(new Vector2(mouse.X, start.Y), mouse, Aim);
-        pointer.Alpha = CatchChains ? 0 : Aim;
-        plate.Alpha = CatchChains ? 1 : 0;
-        if (CatchChains && DrawWidth > 0) updatePlate(mouse.X, screenMouse.X);
+        line.Position = new Vector2(DrawWidth * .5f, DrawHeight * SweepPosition);
+        line.Size = new Vector2(DrawWidth, 3);
+        if (TouchPlaying && contacts.Count == 0 && lastMouseX.HasValue &&
+            lastMouseX != GetContainingInputManager().CurrentState.Mouse.Position.X)
+            TouchPlaying = false;
+        plate.Alpha = CatchChains && !TouchPlaying ? 1 : 0;
+        if (CatchChains && DrawWidth > 0)
+            updatePlate(Mouse.X, GetContainingInputManager().CurrentState.Mouse.Position.X);
     }
 
     private void updatePlate(float mouseX, float screenX)
@@ -110,19 +139,29 @@ public partial class Field(Sweep sweep, float? catcherWidth = null) : Playfield,
         plate.Position = new Vector2(plateLane * DrawWidth, line.Y);
     }
 
+    internal void SwitchMode()
+    {
+        if (legacyStep.HasValue) legacyStep = (legacyStep.Value + 1) % 3;
+        CatchChains = legacyStep.HasValue ? legacyStep == 0 : !CatchChains;
+        // A hold begun in Cy2 should not steer the plate on entering Cy2catch.
+        down.RemoveWhere(key => key is >= Button.MoveLeft and <= Button.MoveRightAlt);
+        lastMouseX = null;
+        updateLabel();
+    }
+
     public bool OnPressed(KeyBindingPressEvent<Button> e)
     {
         if (!down.Add(e.Action)) return true;
         if (e.Action == Button.ChangeMode)
         {
-            mode = (mode + 1) % 3;
-            // A hold begun in Aim should not start moving the plate on entering Scan.
-            down.RemoveWhere(key => key is >= Button.MoveLeft and <= Button.MoveRightAlt);
-            lastMouseX = null;
-            updateLabel();
+            SwitchMode();
             return true;
         }
-        if (CatchChains && e.Action is >= Button.MoveLeft and <= Button.MoveRightAlt) return true;
+        if (CatchChains && e.Action is >= Button.MoveLeft and <= Button.MoveRightAlt)
+        {
+            TouchPlaying = false;
+            return true;
+        }
         var target = active.Where(t => t.Accepts(Time.Current)).OrderBy(t => t.HitObject.StartTime)
                            .ThenBy(t => t.HitObject.Lane).FirstOrDefault();
         target?.Press(e.Action);
@@ -145,14 +184,12 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     private Colour4? currentColour;
     private float viewportFit => Field.ViewportFit;
     internal float DisplayDiameter => HitObject.Diameter * viewportFit;
-    private float hitRadius => DisplayDiameter / 2;
     [Resolved] private Field Field { get; set; }
     private Button? held;
     private double pressedAt;
     internal bool IsHolding => held.HasValue && !Judged;
     private readonly Circle rim = new() { RelativeSizeAxes = Axes.Both, Colour = Colour4.White };
     private readonly Circle core = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre, RelativeSizeAxes = Axes.Both, Size = new Vector2(68f / 84) };
-    private readonly SpriteText count = new() { Anchor = Anchor.Centre, Origin = Anchor.Centre };
     private readonly CircularProgress ring = new()
     {
         Anchor = Anchor.Centre, Origin = Anchor.Centre, Progress = 1, Colour = Colour4.White
@@ -171,7 +208,14 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         Font = OsuFont.Default.With(size: 20, weight: FontWeight.Bold),
         Spacing = new Vector2(5, 0), Blending = BlendingParameters.Additive
     };
+    internal double PressOffset => pressedAt - HitObject.StartTime;
+    internal HitResult PressGrade => pressGrade;
     private HitResult pressGrade;
+    private bool timedOut;
+    private bool isTap => bar == null && !HitObject.Chain;
+    private const double tapFadeDuration = 300;
+    private const double tapFadeLead = 200;
+    private const double tapFadeTail = tapFadeDuration - tapFadeLead;
     protected override double InitialLifetimeOffset => HitObject.Appearance.Approach + HitObject.PreviewExtension;
     private bool hideRing, hideBody;
     internal float? StartScale { get; set; }
@@ -187,7 +231,6 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
     {
         Size = new Vector2(HitObject.Diameter);
         Origin = Anchor.Centre;
-        count.Text = HitObject.ChordSize > 1 ? HitObject.ChordSize.ToString() : "";
         // Use the note's beat so upcoming notes keep their colour through a reversal.
         directionColour = Field.Path.IsMovingDown(HitObject.StartTime) ? downward : upward;
         head.Children = [rim, core];
@@ -196,7 +239,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             Anchor = Anchor.Centre, Origin = Anchor.Centre,
             RelativeSizeAxes = Axes.Both, Size = new Vector2(.46f)
         });
-        if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable);
+        if (HitObject.Duration > 0) bar = new HoldBar(Field.Path, HitObject, traceable) { Alpha = 0 };
         if (bar != null)
         {
             if (bar.Full) AddInternal(bar);
@@ -211,6 +254,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         AddInternal(head);
         // The tap outline crosses the filled centre during a successful press.
         AddInternal(ring);
+        if (traceable && bar?.Full == true)
+            AddInternal(holdProgress = new CircularProgress
+            {
+                Anchor = Anchor.Centre, Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Both, Size = new Vector2(.72f),
+                InnerRadius = .18f, Colour = Colour4.White
+            });
         if (bar?.Full == false)
         {
             AddInternal(bar);
@@ -218,34 +268,28 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             if (inner != null) AddInternal(inner.CreateProxy());
             if (holdProgress != null) AddInternal(holdProgress.CreateProxy());
         }
-        AddInternal(count);
         AddInternal(timing);
     }
 
     private bool chain => HitObject.Chain && Field.CatchChains;
-    public bool Accepts(double now)
-    {
-        if (Judged || held != null || Math.Abs(now - HitObject.StartTime) > HitObject.HitRadiusMs) return false;
-        if (Field.Aim < .5f || (HitObject.Duration == 0 && !HitObject.Chain)) return true;
+    public bool Accepts(double now) =>
+        !Judged && held == null && Math.Abs(now - HitObject.StartTime) <= HitObject.HitRadiusMs;
 
-        var mouse = Field.Mouse;
-        if ((Position - mouse).Length <= hitRadius) return true;
-        // A single cursor can cover any of the simultaneous hold heads.
-        foreach (float lane in HitObject.ChordHoldLanes)
-            if ((new Vector2(lane * Field.DrawWidth, Position.Y) - mouse).Length <= hitRadius) return true;
-        return false;
-    }
+    internal void CatchByTouch() => ApplyMaxResult();
 
     public void Press(Button key)
     {
-        double offset = Time.Current - HitObject.StartTime;
-        pressGrade = HitObject.HitWindows.ResultFor(offset);
-        showTiming(offset);
-        if (HitObject.Duration > 0)
+        pressedAt = Time.Current;
+        // Input may arrive before the visual update. Preserve the current
+        // approach diameter when the hit effect takes over.
+        if (pressedAt >= HitObject.StartTime)
         {
-            pressedAt = Time.Current;
-            held = key;
+            head.Scale = new Vector2((chain ? .62f : 1) * viewportFit);
+            ring.Size = new Vector2(ringDiameter(head.Scale.X * Width, -PressOffset));
         }
+        pressGrade = HitObject.HitWindows.ResultFor(PressOffset);
+        showTiming(PressOffset);
+        if (HitObject.Duration > 0) held = key;
         else ApplyResult(pressGrade);
     }
 
@@ -300,11 +344,15 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
                 ApplyResult(pressGrade);
             }
         }
+        else if (Field.Automated && HitObject.Chain && now >= HitObject.StartTime) ApplyMaxResult();
+        else if (chain && Accepts(now) && Field.TouchCovers(this)) ApplyMaxResult();
         else if (chain && now >= HitObject.StartTime && now <= HitObject.StartTime + HitObject.HitRadiusMs
-                 && Field.Covers(Position.X)) ApplyMaxResult();
+                 && !Field.TouchPlaying && Field.Covers(Position.X)) ApplyMaxResult();
         else if (now > HitObject.StartTime + HitObject.HitRadiusMs)
         {
-            // The view controls catching via 'chain'. The chart's Chain flag controls scoring in every view.
+            // All untouched notes share the miss animation, even when an
+            // uncaught link scores Meh. A manual Meh is still a normal hit.
+            timedOut = true;
             if (HitObject.Chain) ApplyResult(HitResult.Meh);
             else ApplyMinResult();
         }
@@ -315,21 +363,28 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         base.Update();
         Position = new Vector2(HitObject.Lane * Field.DrawWidth, HitObject.Height * Field.DrawHeight);
         float fit = viewportFit;
-        count.Scale = new Vector2(fit);
         if (Judged) return;
         double remaining = HitObject.StartTime - Time.Current;
         float progress = (float)Math.Clamp(1 - remaining / InitialLifetimeOffset, 0, 1);
-        // The head and the separate, masked hold rectangle share one fade curve.
-        float approachOpacity = HitObject.Appearance.Opacity(remaining - HitObject.PreviewExtension);
-        float opacity = approachOpacity;
-        if (hideBody && !held.HasValue)
-            opacity = Math.Min(Math.Clamp(progress / .4f, 0, 1), Math.Clamp((.7f - progress) / .3f, 0, 1));
-        head.Alpha = traceable ? 0 : opacity;
-        if (bar != null) bar.Alpha = opacity;
-        count.Alpha = traceable ? 0 : Field.Aim * opacity;
+        double good = HitObject.HitWindows.WindowFor(HitResult.Good);
+        float entrance = ease(0, 1, (InitialLifetimeOffset - remaining) / Math.Max(1, InitialLifetimeOffset - good));
+        float hidden = hideBody && !held.HasValue
+            ? Math.Min(Math.Clamp(progress / .4f, 0, 1), Math.Clamp((.7f - progress) / .3f, 0, 1)) : 1;
+        // On tight windows, shorten only the outgoing fade to avoid overlap.
+        double exitDuration = Math.Min(tapFadeDuration, good + HitObject.HitRadiusMs + tapFadeTail);
+        float tapFade = isTap ? (float)Math.Clamp((remaining + HitObject.HitRadiusMs + tapFadeTail) / exitDuration, 0, 1) : 1;
+        float circleOpacity = entrance * tapFade;
+        head.Alpha = traceable ? 0 : Math.Min(circleOpacity, hidden);
+        if (bar != null)
+        {
+            // Give the stationary pill its own entrance. Leave the last 15% of
+            // fast approaches fully visible and preserve Hidden's disappearance.
+            double fade = Math.Min(720, HitObject.Appearance.Approach * .85);
+            float opacity = hideBody && !held.HasValue ? hidden : HitObject.Appearance.Opacity(remaining - HitObject.PreviewExtension);
+            bar.Alpha = bar.Full ? opacity : Math.Min(opacity, ease(0, 1, (InitialLifetimeOffset - remaining) / fade));
+        }
         // Accelerate into the beat, even when the sweep reverses near a note.
-        float growth = .25f + .75f * progress * (.5f + .5f * progress);
-        float bodyScale = growth + (1 - growth) * Field.Aim;
+        float bodyScale = approachScale(remaining);
         if (HitObject.PracticeBeatLength is double beat)
         {
             bodyScale = .5f + .5f * progress;
@@ -339,8 +394,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
             bodyScale = from + (1 - from) * MathF.Sin(MathF.PI / 2 * progress);
         float headScale = (chain ? .62f : 1) * fit;
         head.Scale = new Vector2(headScale * bodyScale);
-        updateRing(headScale * Width, remaining, approachOpacity);
+        updateRing(headScale * Width, remaining, circleOpacity);
         updateColours(HitObject.RhythmColour ?? (bar != null ? bar.HeadColour : chain ? Color4.Gold : directionColour));
+        if (traceable && holdProgress != null)
+        {
+            holdProgress.Scale = head.Scale;
+            holdProgress.Alpha = circleOpacity;
+        }
         updateHold(held.HasValue ? Time.Current : HitObject.StartTime);
     }
 
@@ -362,31 +422,56 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         return float.Lerp(from, to, t * t * (3 - 2 * t));
     }
 
+    private const double contractionStart = 130;
+    private const double contractionEnd = -30;
+
+    private float approachScale(double remaining)
+    {
+        double progress = Math.Clamp(1 - remaining / InitialLifetimeOffset, 0, 1);
+        // Fast approaches need enough growth before contraction for the
+        // 1.5x ring to start outside the final rim.
+        if (InitialLifetimeOffset < 4 * contractionStart)
+            progress = remaining > contractionStart
+                ? .75 * Math.Clamp((InitialLifetimeOffset - remaining) / (InitialLifetimeOffset - contractionStart), 0, 1)
+                : 1 - .25 * Math.Max(0, remaining) / contractionStart;
+        float t = (float)progress;
+        return .25f + .75f * t * (.5f + .5f * t);
+    }
+
+    private float ringDiameter(float headDiameter, double remaining)
+    {
+        if (remaining > contractionStart) return NoteLayout.RingRatio * head.Scale.X * Width;
+        float start = NoteLayout.RingRatio * headDiameter * approachScale(contractionStart);
+        float left = (float)Math.Max(0, (remaining - contractionEnd) / (contractionStart - contractionEnd));
+        return float.Lerp(headDiameter, start, left * left);
+    }
+
     private void updateRing(float headDiameter, double remaining, float opacity)
     {
-        // Scan and Guided spawn at quarter size. Aim starts at full size.
-        float spawn = headDiameter * (.25f + .75f * Field.Aim);
-        float peak = Math.Min(headDiameter * 2.25f, HitObject.RingDiameter * viewportFit);
-        float start = Math.Min(1.5f * spawn, peak);
-        double closeTime = Math.Min(110, InitialLifetimeOffset * .3);
-        float diameter = remaining > closeTime
-            ? ease(start, peak, (InitialLifetimeOffset - remaining) / (InitialLifetimeOffset - closeTime))
-            : ease(peak, headDiameter * .65f, 1 - remaining / closeTime);
-        ring.Size = new Vector2(diameter);
-        ring.InnerRadius = 5.2f * viewportFit / Math.Max(1, ring.Width);
-        bool showRing = traceable || (remaining > 0 && !held.HasValue);
+        ring.Size = new Vector2(ringDiameter(headDiameter, remaining));
+        ring.InnerRadius = 4.4f * viewportFit / Math.Max(1, ring.Width);
+        // Include the first frame at or beyond +30 ms.
+        bool showRing = traceable || remaining >= contractionEnd || remaining + Time.Elapsed > contractionEnd;
         if (hideRing || StartScale.HasValue || HitObject.PracticeBeatLength.HasValue) showRing = false;
-        ring.Alpha = showRing ? opacity : 0;
+        ring.Alpha = showRing ? .75f * opacity : 0;
     }
 
     private void updateHold(double time)
     {
         if (bar == null) return;
         bar.SetProgress(Field.DrawHeight, time);
+        if (!bar.Full)
+        {
+            double elapsed = time - pressedAt;
+            float highlight = !held.HasValue ? 0 : elapsed < 60
+                ? ease(0, 1, elapsed / 60)
+                : ease(1, 0, (elapsed - 60) / 150);
+            bar.SetHighlight(highlight);
+        }
         // Keep the tail visible even on holds shorter than the centre's usual radius.
         if (!bar.Full && inner != null)
             inner.Size = new Vector2(Math.Min(.46f, 1.2f * bar.Height / Math.Max(1, Width * head.Scale.X)));
-        // Short pills fade at a fixed width. Neither animation moves the endpoints.
+        // Only long holds change width.
         bar.Scale = new Vector2(viewportFit * (bar.Full ? longHoldScale() : 1), 1);
         if (holdProgress != null)
             holdProgress.Progress = !bar.Full && bar.Height > 0
@@ -398,19 +483,17 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
 
     private float longHoldScale()
     {
-        // Open over the entire approach. An early press continues from that exact width.
-        double openingTime = held.HasValue ? pressedAt : Time.Current;
-        float opening = ease(thinScale, 1, 1 + (openingTime - HitObject.StartTime) / InitialLifetimeOffset);
-        if (!held.HasValue) return opening;
+        // Early presses follow the same opening curve. At the beat the column
+        // is already at playing width, including when the player presses late.
+        const float playingWidth = 1.5f;
+        double remaining = HitObject.StartTime - Time.Current;
+        if (remaining > 0 || !held.HasValue)
+            return ease(thinScale, playingWidth, 1 - remaining / InitialLifetimeOffset);
 
-        double duration = HitObject.EndTime - pressedAt;
-        double elapsed = Time.Current - pressedAt;
-        // A very short reversal may have too little time for a separate widening phase.
-        if (duration < 240) return ease(opening, thinScale, elapsed / Math.Max(160, duration));
-        double rise = Math.Min(240, duration / 3);
-        return elapsed < rise
-            ? ease(opening, 1.5f, elapsed / rise)
-            : ease(1.5f, thinScale, (elapsed - rise) / (duration - rise));
+        double contact = Math.Max(pressedAt, HitObject.StartTime);
+        double duration = HitObject.EndTime - contact;
+        double settle = Math.Min(240, Math.Max(0, duration / 3));
+        return ease(playingWidth, thinScale, (Time.Current - contact - settle) / Math.Max(1, duration - settle));
     }
 
     protected override void UpdateHitStateTransforms(ArmedState state)
@@ -419,6 +502,7 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         {
             held = null;
             pressGrade = HitResult.None;
+            timedOut = false;
             timing.Alpha = 0;
             rim.Alpha = 1;
             ring.Scale = Vector2.One;
@@ -430,20 +514,26 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         bool finishSqueeze = bar?.Full == true && bar.Scale.X > viewportFit * thinScale;
         if (finishSqueeze)
             bar.ScaleTo(new Vector2(viewportFit * thinScale, 1), 160, Easing.InOutSine);
-        if (bar?.Full == false && pressGrade != HitResult.None)
+        if (bar?.Full == false)
         {
-            // Even an early release that scores Miss was pressed. Keep only its feedback.
-            head.Alpha = bar.Alpha = count.Alpha = ring.Alpha = 0;
-            this.Delay(NoteLayout.Feedback).Expire();
+            // Keep both endpoints fixed and fade the last visible fill in place.
+            bool missed = timedOut || state == ArmedState.Miss;
+            this.FadeOut(missed ? 240 : 160, missed ? Easing.OutQuad : Easing.InOutSine).Expire();
             return;
         }
-        if (state == ArmedState.Miss || (HitObject.Chain && Result.Type == HitResult.Meh && pressGrade == HitResult.None))
+        if (timedOut && isTap)
+        {
+            // Finish the same linear fade after judgement, accounting for a late frame.
+            this.FadeOut(Math.Max(0, tapFadeTail + HitObject.HitRadiusMs - Result.TimeOffset)).Expire();
+            return;
+        }
+        if (timedOut || state == ArmedState.Miss)
         {
             // Fade the entire unplayed note together, including the rail and Traceable outlines.
             this.FadeOut(240, Easing.OutQuad).Expire();
             return;
         }
-        if (bar == null && !HitObject.Chain && pressGrade is HitResult.Perfect or HitResult.Good)
+        if (isTap && pressGrade is HitResult.Perfect or HitResult.Good)
         {
             rim.Alpha = 0;
             // An early tap continues the visible approach ring from its current size.
@@ -458,14 +548,13 @@ public partial class Target(Pulse note, bool traceable = false) : DrawableHitObj
         }
         else ring.Alpha = 0;
         head.FadeOut(80);
-        count.FadeOut(40);
         if (finishSqueeze) bar.Delay(110).FadeOut(100);
         else bar?.FadeOut(100);
         this.Delay(210).FadeOut(NoteLayout.Feedback - 210).Expire();
     }
 }
 
-// The rail is a sibling of the growing head so its endpoints never move.
+// Keep both endpoints fixed as the head grows. Only the fill moves during a short hold.
 public partial class HoldBar : Container
 {
     private readonly Sweep path;
@@ -518,6 +607,7 @@ public partial class HoldBar : Container
         // Split the track at the sweep so the two translucent colours never stack.
         Masking = true;
         var hsv = HeadColour.ToHSV();
+        fillColour = Colour4.FromHSV(hsv.X, hsv.Y * .5f, Math.Min(1f, hsv.Z * 1.4f), .75f);
         remaining = new Box
         {
             Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre,
@@ -527,9 +617,20 @@ public partial class HoldBar : Container
         {
             Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre,
             RelativeSizeAxes = Axes.X,
-            Colour = Colour4.FromHSV(hsv.X, hsv.Y * .5f, Math.Min(1f, hsv.Z * 1.4f), .75f)
+            Colour = fillColour
         };
         Children = [remaining, fill];
+    }
+
+    private readonly Colour4 fillColour;
+    private float highlight;
+    internal void SetHighlight(float amount)
+    {
+        if (remaining == null || amount == highlight) return;
+        highlight = amount;
+        float alpha = .75f + .25f * amount;
+        remaining.Colour = Colour4.White.Opacity(alpha);
+        fill.Colour = fillColour.Opacity(alpha);
     }
 
     public void SetProgress(float fieldHeight, double time)

@@ -4,3 +4,4 @@
 *.osz
 *.osu
 headless/
+dist/

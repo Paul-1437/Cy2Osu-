@@ -2,6 +2,8 @@
 
 **Local result — passed on macOS with osu!(lazer) 2026.1215.0, ruleset API 2026.818.0 and .NET 10.** The review covered the existing nine mods before the changes and all 19 after them. It checked a desktop ruleset DLL against the installed client. Only osu! maintainers can complete the official release and service checks.
 
+**Local Replay (LR)** was added separately from these 19 standard mods. It uses lazer’s replay player and a local Cy2Osu! recording. Headless tests cover recording, migration, disk reload, input playback at a different window size, restored mod settings, results controls, browser pagination, recording selection and confirmed deletion. In-client playback still needs a desktop smoke test.
+
 ## What the GitHub wiki covers
 
 | Guidance | Finding |
@@ -22,6 +24,6 @@ Run `./check.sh` with a compatible lazer installation. Use `./check.sh @maps.txt
 
 ## Scope and adaptations
 
-Cy2Osu! uses its own note layout and sweep. Target Practice uses lazer's beat generator, preserves the final hold endpoint and lays out the targets on that sweep. Maps without tempo markers use the same 120 BPM fallback as the normal scan. Freeze Frame uses sweep groups when the source has no combo changes. Large groups can show more overlapping notes than normal play.
+Cy2Osu! uses its own note layout and sweep. Target Practice uses lazer's beat generator, preserves the final hold endpoint and lays out the targets on that sweep. Maps without tempo markers use the same 120 BPM fallback as the normal sweep. Freeze Frame uses sweep groups when the source has no combo changes. Large groups can show more overlapping notes than normal play.
 
 The run did not include interactive review of the settings screens, visual playback or audible mixing in the full client, or testing on Windows and Linux. The automated checks do not establish compatibility with future lazer versions. Rebuild and retest after API changes.

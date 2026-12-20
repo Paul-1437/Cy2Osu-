@@ -21,11 +21,7 @@ public sealed class Cy2ModMirror : OsuModMirror, IApplicableToHitObject
         if (hitObject is not Pulse note) return;
         if (Vertical) note.Height = 1 - note.Height;
         if (Reflection.Value is MirrorType.Horizontal or MirrorType.Both)
-        {
             note.Lane = 1 - note.Lane;
-            // A chord shares its original lane array.
-            note.ChordHoldLanes = note.ChordHoldLanes.Select(x => 1 - x).ToArray();
-        }
     }
 }
 
