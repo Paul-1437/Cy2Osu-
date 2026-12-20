@@ -6,8 +6,8 @@ Community desktop ruleset for osu!(lazer). See the [1.0.0 release notes](RELEASE
 
 | View | How to play |
 | --- | --- |
-| Cy2catch | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
 | Cy2 | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
+| Cy2catch | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
 
 **Touch controls** work on devices where lazer delivers native touch events. Tap a note head when the line reaches it. For a hold, keep that finger down until the progress ring closes. Use separate fingers for simultaneous notes. Lifting one finger releases only its own hold.
 
