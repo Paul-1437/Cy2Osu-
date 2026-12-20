@@ -14,6 +14,15 @@ public sealed partial class Cy2Icon : CompositeDrawable
     // Leave a clear gap between the rounded ends and the centre stroke.
     private static readonly float halfArc = MathF.Acos((stroke + gap) / ((diameter - stroke) / 2)) * 180 / MathF.PI;
 
+    // The toolbar loads before song selection, including when LR is the first play.
+    [osu.Framework.Allocation.BackgroundDependencyLoader(true)]
+    private void load(osu.Framework.Platform.Storage storage, OsuGame game)
+    {
+        if (game == null) return;
+        LocalReplays.Configure(storage);
+        Schedule(() => ReplayControls.Observe(game.ScreenStack));
+    }
+
     public Cy2Icon(bool enlarge = false)
     {
         // ConstrainedIconContainer needs a non-zero intrinsic size to scale the icon.

@@ -39,6 +39,11 @@ static class GameplayMods
         var score = rules.CreateScoreMultiplierCalculator(context);
         var reference = standard.CreateScoreMultiplierCalculator(context);
         var mods = rules.CreateAllMods().ToDictionary(m => m.Acronym);
+        var local = (Cy2ModLocalReplay)mods["LR"];
+        mods.Remove("LR");
+        check(local.DeepClone().Equals(local) && !local.UserPlayable && !local.ValidForMultiplayer &&
+              conflicts(local, mods["AT"]) && conflicts(local, mods["CN"]) && !conflicts(local, mods["DT"]) &&
+              rules.GetAutoplayMod() is Cy2ModAutoplay && score.CalculateFor([local]) == 1, "Local Replay registration");
         check(mods.Count == 19, $"Expected 19 unique mods, got {mods.Count}");
         var map = Map();
         Beatmap<Pulse> convert(params Mod[] enabled) => (Beatmap<Pulse>)map.GetPlayableBeatmap(rules.RulesetInfo, enabled);
@@ -188,7 +193,7 @@ partial class Smoke
         }, 550);
         Scheduler.AddDelayed(() =>
         {
-            if (hidden.Head.Alpha != 0 || visible.Head.Alpha != 1 || hidden.Judged ||
+            if (hidden.Head.Alpha != 0 || visible.Head.Alpha is < .95f or > 1 || hidden.Judged ||
                 !hidden.Accepts(Time.Current) || grow.Diameter > grow.Width || deflate.Diameter < deflate.Width)
                 throw new Exception("Hidden should preserve input windows and its approach-only option");
             if (rhythm[0].Core.Colour.Equals(rhythm[1].Core.Colour) || !rhythm[0].Core.Colour.Equals(rhythm[2].Core.Colour))

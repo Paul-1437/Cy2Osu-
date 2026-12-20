@@ -1,3 +1,4 @@
+using osu.Framework.Input;
 using osu.Framework.Input.StateChanges;
 using osu.Game.Beatmaps;
 using osu.Game.Replays;
@@ -19,14 +20,15 @@ public sealed class Cy2ModCinema : ModCinema<Pulse>
         => new Cy2ModAutoplay().CreateReplayData(beatmap, mods);
 }
 
-// Autoplay and Cinema store the full set of held actions and a normalised X coordinate.
-// Stage supplies a fixed Y for Scan. These frames cannot reproduce a player's Aim cursor.
+// Normalised playfield coordinates keep recordings independent of window size.
+// Generated Cy2catch frames leave Y at the centre.
 public class ActionFrame : ReplayFrame
 {
     public List<Button> Keys = [];
-    public float Lane = .5f;
+    public Touch[] Touches = [];
+    public float Lane = .5f, Y = .5f;
     public override bool IsEquivalentTo(ReplayFrame other) => other is ActionFrame f &&
-        Time == f.Time && Lane == f.Lane && Keys.SequenceEqual(f.Keys);
+        Time == f.Time && Lane == f.Lane && Y == f.Y && Keys.SequenceEqual(f.Keys) && Touches.SequenceEqual(f.Touches);
 }
 
 public class Performance(IBeatmap map) : AutoGenerator<ActionFrame>(map)
@@ -73,12 +75,21 @@ public class Performance(IBeatmap map) : AutoGenerator<ActionFrame>(map)
     }
 }
 
-public class AutoInput(Replay replay, Func<float, Vector2> position) : FramedReplayInputHandler<ActionFrame>(replay)
+public class Cy2ReplayInput(Replay replay, Func<Vector2> size) : FramedReplayInputHandler<ActionFrame>(replay)
 {
+    private Touch[] previousTouches = [];
     protected override bool IsImportant(ActionFrame frame) => true;
     protected override void CollectReplayInputs(List<IInput> inputs)
     {
-        inputs.Add(new MousePositionAbsoluteInput { Position = GamefieldToScreenSpace(position(CurrentFrame?.Lane ?? .5f)) });
+        inputs.Add(new MousePositionAbsoluteInput { Position = GamefieldToScreenSpace(
+            new Vector2(CurrentFrame?.Lane ?? .5f, CurrentFrame?.Y ?? .5f) * size()) });
         inputs.Add(new ReplayState<Button> { PressedActions = CurrentFrame?.Keys ?? [] });
+        Touch[] touches = CurrentFrame?.Touches ?? [];
+        Touch screen(Touch t) => new(t.Source, GamefieldToScreenSpace(t.Position * size()));
+        foreach (var old in previousTouches)
+            if (!touches.Any(t => t.Source == old.Source)) inputs.Add(new TouchInput(screen(old), false));
+        foreach (var touch in touches)
+            inputs.Add(new TouchInput(screen(touch), true));
+        previousTouches = touches;
     }
 }

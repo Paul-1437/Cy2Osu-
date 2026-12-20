@@ -9,7 +9,7 @@ using osu.Game.Rulesets.Osu.Scoring;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
-// Integrate tempo changes so the scan never jumps when BPM changes.
+// Integrate tempo changes so the sweep never jumps when BPM changes.
 public sealed class Sweep
 {
     private readonly double[] times, lengths, beats;
@@ -78,9 +78,6 @@ public class Pulse : HitObject, IHasDuration
     public float Lane, Height;
     public NoteAppearance Appearance = NoteAppearance.Normal;
     public float Diameter => Appearance.Diameter;
-    public float Clearance = float.PositiveInfinity;
-    public float RingDiameter => Math.Max(Diameter, Clearance * .94f);
-    public float[] ChordHoldLanes = [];
     public int ChordSize = 1;
     public bool Chain;
     internal bool NewCombo;
@@ -212,16 +209,10 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         }
         // Classify chains from musical patterns before resolving visual collisions.
         NoteLayout.Arrange(notes, sweep, token);
-        // Cache the final lanes for Target.Accepts so Aim tests the positions players see.
         foreach (var chord in notes.GroupBy(n => n.StartTime))
         {
-            if (chord.Count() == 1) continue;
-            var holds = chord.Where(n => n.Duration > 0).Select(n => n.Lane).ToArray();
-            foreach (var n in chord)
-            {
-                n.ChordHoldLanes = holds;
-                n.ChordSize = chord.Count();
-            }
+            int size = chord.Count();
+            foreach (var n in chord) n.ChordSize = size;
         }
 
         return chart;
