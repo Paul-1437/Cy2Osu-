@@ -3,15 +3,23 @@ using osu.Game.Rulesets.Osu.Objects;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
-public readonly record struct NoteAppearance(float Diameter, double Approach, double FadeIn)
+public readonly record struct NoteAppearance(float Diameter, double Approach)
 {
-    public static readonly NoteAppearance Normal = new(136, 850, 360);
-    public static readonly NoteAppearance HardRock = new(84, 550, 115);
+    public static readonly NoteAppearance Normal = new(136, 1000);
+    public static readonly NoteAppearance HardRock = new(84, 550);
+
+    public double FadeIn => Approach * .36;
+    public double ShortBarFade => Approach * .72;
+    public double HeadFade => Approach * .90;
+    public double RingDelay => Approach * .20;
+    public double GrowthCheckpoint => Approach * .23;
+    public double ContractionStart => Approach * .18;
+    public double ContractionEnd => Approach * .02;
 
     public NoteAppearance WithApproachRate(float ar)
     {
         double approach = IBeatmapDifficultyInfo.DifficultyRangeInt(ar, OsuHitObject.PREEMPT_RANGE);
-        return this with { Approach = approach, FadeIn = Math.Min(FadeIn, approach * .8) };
+        return this with { Approach = approach };
     }
 
     public float Opacity(double timeUntilHit)
@@ -26,8 +34,17 @@ public static class NoteLayout
 {
     public const double Feedback = 360;
     public const float Width = 1280, Height = 590;
-    public const float RingRatio = 1.5f;
+    public const float ShortHoldExtension = 32;
+    public const float RingRatio = 2f;
     public const float SidePadding = .05f;
+
+    // Measure from the fixed head to the boundary in the direction of travel.
+    internal static float ShortHoldLength(Sweep.Rail rail, float fieldHeight, float viewportFit)
+    {
+        float boundary = rail.End < rail.Start ? Sweep.Margin : 1 - Sweep.Margin;
+        float available = Math.Abs(boundary - rail.Start) * fieldHeight;
+        return Math.Min(rail.Length * fieldHeight + ShortHoldExtension * viewportFit, available);
+    }
 
     public static void Arrange(IEnumerable<Pulse> notes, Sweep sweep, CancellationToken token = default)
     {
@@ -36,9 +53,20 @@ public static class NoteLayout
         foreach (var note in notes)
         {
             token.ThrowIfCancellationRequested();
-            visible.RemoveAll(s => s.Note.EndTime + s.Note.HitRadiusMs + Feedback < note.StartTime - note.Appearance.Approach);
+            // Slower sweeps keep heads and feedback on screen longer, including across tempo changes.
+            note.SlowSweep = sweep.SlowerThanNormal ? sweep : null;
+            double entrance = note.StartTime - note.PreviewDuration;
+            visible.RemoveAll(s => s.Exit < entrance);
             var rail = sweep.HoldRail(note.StartTime, note.EndTime);
-            var current = new Span(note, Math.Min(rail.Start, rail.End) * Height, Math.Max(rail.Start, rail.End) * Height);
+            float tail = rail.End * Height;
+            if (!rail.Full && note.Duration > 0)
+            {
+                float length = ShortHoldLength(rail, Height, 1);
+                tail = rail.Start * Height + (rail.End < rail.Start ? -length : length);
+            }
+            double deadline = note.EndTime + note.HitRadiusMs;
+            double exit = note.SlowSweep?.TimeAtOffset(deadline, Feedback) ?? deadline + Feedback;
+            var current = new Span(note, exit, Math.Min(rail.Start * Height, tail), Math.Max(rail.Start * Height, tail));
             float spacing = Math.Max(NoteAppearance.Normal.Diameter, note.Diameter) + 10;
             float edge = Width * SidePadding + spacing / 2;
             // Prefer a clear gap. If the screen is saturated, relax spacing
@@ -59,7 +87,7 @@ public static class NoteLayout
         }
     }
 
-    private readonly record struct Span(Pulse Note, float Top, float Bottom)
+    private readonly record struct Span(Pulse Note, double Exit, float Top, float Bottom)
     {
         public float VerticalGap(Span other) => Math.Max(Top - other.Bottom, other.Top - Bottom);
     }

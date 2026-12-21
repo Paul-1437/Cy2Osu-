@@ -13,6 +13,7 @@ public sealed class Cy2ScoreMultiplierCalculator : ScoreMultiplierCalculator
     {
         var standard = new OsuRuleset();
         var calculator = standard.CreateScoreMultiplierCalculator(context);
+        Single<Cy2ModHoldOff>(_ => .9);
         Single<Cy2ModDifficultyAdjust>(multiplier);
         Single<Cy2ModEasy>(multiplier);
         Single<Cy2ModNoFail>(multiplier);

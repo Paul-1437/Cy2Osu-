@@ -39,7 +39,7 @@ public sealed class Cy2ModLocalReplay : ModAutoplay
 {
     public override string Name => "Local Replay";
     public override string Acronym => "LR";
-    public override IconUsage? Icon => FontAwesome.Solid.History;
+    public override IconUsage? Icon => ModIcons.LocalReplay;
     public override LocalisableString Description => "Watch your saved play with the same difficulty and mod settings.";
     public override Type[] IncompatibleMods => [..base.IncompatibleMods, typeof(Cy2ModAutoplay)];
 

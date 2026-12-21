@@ -10,10 +10,10 @@ namespace osu.Game.Rulesets.Cy2Osu;
 
 public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap map) : DifficultyCalculator(info, map)
 {
-    public override int Version => 20261223;
+    public override int Version => 20261224;
     protected override Mod[] DifficultyAdjustmentMods =>
         [new Cy2ModHalfTime(), new Cy2ModDoubleTime(), new Cy2ModEasy(), new Cy2ModHardRock(), new Cy2ModDifficultyAdjust(),
-            new Cy2ModTargetPractice()];
+            new Cy2ModTargetPractice(), new Cy2ModDoubleLength(), new Cy2ModHalfLength(), new Cy2ModHoldOff()];
 
     protected override IEnumerable<DifficultyHitObject> CreateDifficultyHitObjects(IBeatmap beatmap, Mod[] mods)
     {
@@ -34,8 +34,35 @@ public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap m
     private sealed class Tapping(Mod[] mods) : Skill(mods)
     {
         private readonly PriorityQueue<double, double> releases = new();
+        private readonly Queue<Pulse> recent = new();
         private double strain, peak, sumFourthPowers;
         private int count, chordIndex, continuingHolds;
+
+        // Count shared preview time in chart milliseconds. Playback rate already
+        // affects reading time below. Ignore partners at the same timestamp so
+        // a chord gets the same rating regardless of its internal ordering.
+        private double readingMultiplier(Pulse note)
+        {
+            double preview = note.Appearance.Approach;
+            double overlap = 0, nearby = 0;
+            foreach (var other in recent)
+            {
+                double gap = note.StartTime - other.StartTime;
+                if (gap <= 0 || gap >= preview) continue;
+
+                double shared = 1 - gap / preview;
+                overlap += shared;
+                double dx = (note.Lane - other.Lane) * NoteLayout.Width;
+                double dy = (note.Height - other.Height) * NoteLayout.Height;
+                double distance = Math.Sqrt(dx * dx + dy * dy) / note.Diameter;
+                nearby += shared * Math.Clamp(2 - distance, 0, 1);
+            }
+
+            // Three evenly spaced earlier taps in a normal preview contribute
+            // .75 + .50 + .25. Keep this baseline unchanged and cap dense bursts.
+            double crowding = Math.Max(0, overlap - 1.5);
+            return 1 + Math.Min(.08, .01 * crowding + .015 * Math.Min(crowding, nearby));
+        }
 
         protected override double ProcessInternal(DifficultyHitObject current)
         {
@@ -62,10 +89,15 @@ public sealed class Cy2DifficultyCalculator(IRulesetInfo info, IWorkingBeatmap m
             effort *= Math.Pow(NoteAppearance.Normal.Approach * current.ClockRate / note.Appearance.Approach, .12);
             effort *= Math.Pow(NoteAppearance.Normal.Diameter / note.Diameter, .12);
 
+            effort *= readingMultiplier(note);
+            // Trim between chords to give all partners the same lookback.
+            recent.Enqueue(note);
+
             // Sample each chord once, independent of the order of holds and taps.
             strain += effort;
             if (++chordIndex < note.ChordSize) return strain;
             chordIndex = 0;
+            while (recent.Count > 16) recent.Dequeue();
             peak = Math.Max(peak, strain);
             sumFourthPowers += Math.Pow(strain, 4);
             count++;

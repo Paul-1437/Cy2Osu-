@@ -49,6 +49,18 @@ Check(!sweep.IsMovingDown(-1) && sweep.IsMovingDown(0) && sweep.IsMovingDown(149
     !sweep.IsMovingDown(1500) && !sweep.IsMovingDown(2499) && sweep.IsMovingDown(2500),
     "Direction across tempo changes and both reversals");
 Check(!sweep.IsMovingDown(1499.75) && sweep.IsMovingDown(2499.75), "Rounded notes use the outgoing direction");
+var fastSweep = new Sweep(timing, inverted: true, doubleLength: true);
+foreach (var anchor in new[] { -250d, 750, 1000, 1250, 2500 })
+foreach (var offset in new[] { -1000d, -180, -20, 0, 90, 240, 360 })
+{
+    double time = fastSweep.TimeAtOffset(anchor, offset);
+    Check(sweep.VisualOffset(anchor, anchor + offset) == offset &&
+          Math.Abs(fastSweep.VisualOffset(anchor, time) - offset) < .00001 &&
+          Math.Abs((fastSweep.BeatAt(time) - fastSweep.BeatAt(anchor)) * 2 -
+                   (sweep.BeatAt(anchor + offset) - sweep.BeatAt(anchor))) < .00001,
+          "Animation distance must survive tempo changes, turns and Mirror");
+}
+Check(fastSweep.TimeAtOffset(1250, -1000) == 875, "Preview distance across a BPM change");
 var standard = sweep.HoldRail(500, 1250);
 Check(!standard.Full && Math.Abs(standard.Length - (sweep.At(1250) - sweep.At(500))) < .001,
     "Bar should match the line through tempo changes");
@@ -61,11 +73,12 @@ foreach (double turn in new[] { 1500d, 2500d })
             "A single-direction hold must keep its own endpoints even when it touches both boundaries");
         using var bar = new HoldBar(sweep, new Pulse { StartTime = start, EndTime = end });
         bar.SetProgress(1000, start);
-        Check(Math.Abs(bar.Height - rail.Length * 1000) < .01 && bar.Y == 0 &&
+        float extension = end == turn + 250 ? 32 : 0;
+        Check(Math.Abs(bar.Height - extension - rail.Length * 1000) < .01 && bar.Y == 0 &&
             bar.Rotation == (rail.End < rail.Start ? 180 : 0) && bar.FilledHeight == 0,
             "Short bars start at full length in both directions");
         bar.SetProgress(1000, (start + end) / 2);
-        Check(!bar.Full && Math.Abs(bar.Height - rail.Length * 1000) < .01 &&
+        Check(!bar.Full && Math.Abs(bar.Height - extension - rail.Length * 1000) < .01 &&
             Math.Abs(bar.FilledHeight - bar.Height / 2) < .01, "Boundary contact keeps the ordinary hold fill");
         Check(bar.Masking && bar.CornerRadius == 24 && bar.BorderThickness == 0,
             "Short holds should have round ends without a border in both directions");
@@ -81,6 +94,24 @@ foreach (double turn in new[] { 1500d, 2500d })
     Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
         "Movement in both directions requires a gold hold");
 }
+foreach (bool inverted in new[] { false, true })
+foreach (bool doubleLength in new[] { false, true })
+foreach (bool outline in new[] { false, true })
+foreach (float fit in new[] { .5f, 1f })
+{
+    var path = new Sweep(new ControlPointInfo(), inverted, doubleLength);
+    double crossingTime = doubleLength ? 1000 : 2000;
+    foreach (double turn in new[] { crossingTime, 2 * crossingTime })
+    {
+        double start = turn - 400, end = turn - 10;
+        using var bar = new HoldBar(path, new Pulse { StartTime = start, EndTime = end }, outline);
+        bar.SetProgress(600, end, fit);
+        float tail = path.At(start) * 600 + (bar.Rotation == 180 ? -bar.Height : bar.Height);
+        Check(!bar.Full && Math.Abs(tail - path.At(turn) * 600) < .001 &&
+            (outline || bar.FilledHeight == bar.Height), "Short tail must stop at the line and fill on time");
+    }
+}
+Console.WriteLine("PASS bounded short holds in both directions, Mirror, Double Length and Traceable");
 Check(!sweep.HoldRail(1499.75, 1750).Full && !sweep.HoldRail(1250, 1500.25).Full,
     "Half-millisecond timestamp rounding should count as touching the boundary");
 Check(!sweep.HoldRail(1520, 1690).Full && !sweep.HoldRail(1500, 1500).Full, "Ordinary holds and taps");
@@ -106,10 +137,10 @@ using (var crossing = new HoldBar(sweep, new Pulse { StartTime = 1250, EndTime =
 }
 var normal = NoteAppearance.Normal;
 var hr = NoteAppearance.HardRock;
-Check(normal.Opacity(850) == 0 && normal.Opacity(670) == .5f && normal.Opacity(490) == 1,
+Check(normal.Opacity(1000) == 0 && normal.Opacity(820) == .5f && normal.Opacity(640) == 1,
     "Normal should fade over 360 ms");
-Check(hr.Opacity(550) == 0 && hr.Opacity(500) is > 0 and < 1 && hr.Opacity(435) == 1,
-    "Hard Rock should retain its quick fade");
+Check(hr.Opacity(550) == 0 && hr.Opacity(500) is > 0 and < 1 && hr.Opacity(352) == 1,
+    "Hard Rock should fade over 36% of its approach");
 var sequence = new List<Pulse> { new() { StartTime = 0, EndTime = 1000 } };
 sequence.AddRange(Enumerable.Range(0, 7).Select(i => new Pulse { StartTime = 500, EndTime = 500, Lane = i / 8f }));
 sequence.Add(new Pulse { StartTime = 501, EndTime = 501 });
@@ -147,7 +178,8 @@ static void checkSpacing(List<Pulse> notes, Sweep sweep)
     {
         float centre = Math.Min(n.Lane, 1 - n.Lane) * NoteLayout.Width;
         Check(centre - n.Diameter / 2 >= NoteLayout.SidePadding * NoteLayout.Width, "Head in horizontal safe area");
-        Check(centre >= n.Diameter * NoteLayout.RingRatio / 2, "Approach ring clipped at the side");
+        // At the start of contraction the head is under 82% of full size.
+        Check(centre >= n.Diameter * .82f * NoteLayout.RingRatio / 2, "Approach ring clipped at the side");
         visible.RemoveAll(p => p.note.EndTime + p.note.HitRadiusMs + NoteLayout.Feedback < n.StartTime - n.Appearance.Approach);
         var rail = sweep.HoldRail(n.StartTime, n.EndTime);
         float low = Math.Min(rail.Start, rail.End), high = Math.Max(rail.Start, rail.End);
@@ -361,6 +393,32 @@ FlatWorkingBeatmap streamMap(int interval, int count = 64, int chordSize = 1)
         source.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.HitCircle { StartTime = 1000 + i / chordSize * interval });
     return new FlatWorkingBeatmap(source);
 }
+var accents = new Beatmap();
+accents.BeatmapInfo.Ruleset = osuStandard.RulesetInfo;
+accents.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
+void accent(double time, bool combo = true) =>
+    accents.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.HitCircle { StartTime = time, NewCombo = combo });
+accent(500);
+accent(1000);
+accents.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.Spinner { StartTime = 2500, EndTime = 4600, NewCombo = true });
+accent(5000);
+accent(5100);
+accent(6000);
+accent(6000);
+accent(8000, false);
+var doubles = (Beatmap<Pulse>)new FlatWorkingBeatmap(accents).GetPlayableBeatmap(rules.RulesetInfo, []);
+var groups = doubles.HitObjects.GroupBy(n => n.StartTime).ToArray();
+Check(groups.Select(g => g.Count()).SequenceEqual([2, 1, 2, 1, 1, 2, 2]) &&
+    groups.All(g => g.All(n => n.ChordSize == g.Count()) && g.Select(n => n.Lane).Distinct().Count() == g.Count()) &&
+    groups[2].All(n => n.EndTime == 4600), "Double spacing, hold length, dense notes and existing chord");
+var tapsOnly = (Beatmap<Pulse>)new FlatWorkingBeatmap(accents).GetPlayableBeatmap(rules.RulesetInfo, [new Cy2ModHoldOff()]);
+Check(tapsOnly.HitObjects.All(n => n.Duration == 0) && tapsOnly.HitObjects.Select(n => (n.StartTime, n.ChordSize, n.Chain))
+    .SequenceEqual(doubles.HitObjects.Select(n => (n.StartTime, n.ChordSize, n.Chain))),
+    "Hold Off must preserve double starts without generating links or release notes");
+var autoFrames = new Performance(doubles).Generate().Frames.Cast<ActionFrame>().ToArray();
+Check(autoFrames.Single(f => f.Time == 2500).Keys.Distinct().Count() == 2 &&
+    autoFrames.Single(f => f.Time == 4600).Keys.Count == 0, "Autoplay double hold");
+Console.WriteLine("PASS double tap and hold conversion, spacing and autoplay");
 var streamTest = streamMap(250);
 var untimedPractice = streamTest.GetPlayableBeatmap(rules.RulesetInfo, [new Cy2ModTargetPractice()]);
 Check(untimedPractice.HitObjects.Count > 1, "Target Practice needs a default beat on maps without timing points");
@@ -374,6 +432,16 @@ for (int i = 0; i < 5; i++)
 selected.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.Spinner { StartTime = 1500, EndTime = 2000 });
 selected.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.Spinner { StartTime = 3500, EndTime = 4500 });
 var selectedMap = new FlatWorkingBeatmap(selected);
+foreach (Mod[] enabled in new Mod[][] { [new Cy2ModHoldOff()], [new Cy2ModHoldOff(), new Cy2ModDoubleLength()],
+    [new Cy2ModHalfLength(), new Cy2ModHoldOff()] })
+{
+    var converted = (Beatmap<Pulse>)selectedMap.GetPlayableBeatmap(rules.RulesetInfo, enabled);
+    Check(converted.HitObjects.All(n => n.Duration == 0 && !n.Chain) &&
+        converted.GetStatistics().Select(s => s.Content).SequenceEqual(["6", "0", "0"]) &&
+        converted.HitObjects.TakeLast(2).Select(n => n.StartTime).SequenceEqual([1500d, 3500d]),
+        "Hold Off must replace both hold types with one tap per head");
+}
+Console.WriteLine("PASS Hold Off, double holds, short and long holds, length mods and statistics");
 var stats = selectedMap.GetPlayableBeatmap(rules.RulesetInfo, []).GetStatistics().ToArray();
 Check(stats.Select(s => s.Name.ToString()).SequenceEqual(["Taps", "Short Holds", "Long Holds"]) &&
       stats.Select(s => s.Content).SequenceEqual(["4", "1", "1"]) &&
@@ -412,9 +480,29 @@ Check(rules.CreateDifficultyCalculator(streamMap(250, 0)).Calculate().StarRating
 Check(testCalculator.CalculateTimed().Last().Attributes.StarRating == baseStars, "Final timed star rating");
 var fastCalculator = rules.CreateDifficultyCalculator(streamMap(75));
 var fastStars = fastCalculator.Calculate().StarRating;
-Check(Math.Round(baseStars, 2) == 2.29 && Math.Round(fastStars, 2) == 6.90 &&
+Console.WriteLine($"Reading comparison: 250 ms {baseStars:F3}, 75 ms {fastStars:F3}");
+Check(Math.Round(baseStars, 2) == 2.29 && fastStars is > 6.90 and < 7.50 &&
       fastCalculator.CalculateTimed().Last().Attributes.StarRating == fastStars,
-    $"OD 5 stream ratings should be 2.29 and 6.90, got {baseStars:F2} and {fastStars:F2}");
+    $"OD 5 stream ratings should preserve 2.29 and modestly raise 6.90, got {baseStars:F2} and {fastStars:F2}");
+// Identical rhythms with different head spacing isolate the spatial reading cost.
+double burstStars(float[] lanes)
+{
+    var source = new Beatmap();
+    source.BeatmapInfo.Ruleset = osuStandard.RulesetInfo;
+    for (int burst = 0; burst < 8; burst++)
+        for (int i = 0; i < lanes.Length; i++)
+            source.HitObjects.Add(new osu.Game.Rulesets.Osu.Objects.HitCircle
+            {
+                StartTime = 500 + burst * 4000 + i * 125,
+                Position = new osuTK.Vector2(lanes[i] * 512, 192)
+            });
+    return rules.CreateDifficultyCalculator(new FlatWorkingBeatmap(source)).Calculate().StarRating;
+}
+double spreadStars = burstStars([.12f, .58f, .88f, .27f, .73f, .42f]);
+double crowdedStars = burstStars([.12f, .12f, .12f, .12f, .12f, .12f]);
+Check(crowdedStars > spreadStars && crowdedStars < spreadStars * 1.05,
+    $"Shared timing should yield a modest crowding premium: spread {spreadStars:F4}, crowded {crowdedStars:F4}");
+Console.WriteLine($"PASS same rhythm, spread {spreadStars:F3}, crowded {crowdedStars:F3}");
 var chords = rules.CreateDifficultyCalculator(streamMap(250, 128, 2));
 var chordStars = chords.Calculate().StarRating;
 Check(chordStars > baseStars && chords.CalculateTimed().Last().Attributes.StarRating == chordStars,
@@ -535,7 +623,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     }
     Check(hard.HitObjects.Count == notes.Count && hard.HitObjects.Zip(notes).All(pair =>
         pair.First.Diameter == 84 && pair.Second.Diameter == 136 &&
-        pair.First.Appearance.Approach == 550 && pair.Second.Appearance.Approach == 850 &&
+        pair.First.Appearance.Approach == 550 && pair.Second.Appearance.Approach == 1000 &&
         pair.First.Lane == pair.Second.Lane && pair.First.StartTime == pair.Second.StartTime),
         "Hard Rock should change size and approach without moving notes");
     Check(notes.Count > 0 && notes.All(n => n.Lane is >= 0 and <= 1 && n.Height is >= 0 and <= 1
@@ -566,7 +654,7 @@ foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1
     total += notes.Count;
     holds += notes.Count(n => n.Duration > 0);
     chains += notes.Count(n => n.Chain);
-    dropped += raw.HitObjects.Count - notes.Count;
+    dropped += raw.HitObjects.GroupBy(n => n.StartTime).Sum(g => Math.Max(0, g.Count() - 4));
     using var stage = new Stage(rules, map, []);
     referenceWindows.SetDifficulty(map.Difficulty.OverallDifficulty);
     Check(stage.FirstAvailableHitWindows.WindowFor(HitResult.Perfect) == referenceWindows.WindowFor(HitResult.Great) &&
@@ -599,7 +687,7 @@ partial class MappingProbe(osu.Game.Rulesets.RulesetInfo info)
     }
 }
 
-partial class TestField() : Field(new Sweep(new()))
+partial class TestField(Sweep path = null) : Field(path ?? new Sweep(new()))
 {
     public Box Line => InternalChildren.OfType<Box>().Single();
     public Circle Plate => InternalChildren.OfType<Circle>().Single();
@@ -709,14 +797,15 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             spawn = tap.Ring.Width;
-            if (Math.Abs(spawn / tap.Diameter - 1.5f) > .03f || shortHold.Ring.Width != spawn)
-                throw new Exception($"Expected a ring 1.5x the starting head, got {spawn} / {tap.Diameter}");
+            if (tap.Head.Alpha <= 0 || tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0)
+                throw new Exception("Heads should appear before approach rings");
         }, 60);
-        float expectedLength = playfield.Path.HoldRail(start, start + 300).Length * playfield.DrawHeight;
-        foreach (int delay in new[] { 100, 230, 380, 410, 500, 590, 770 })
+        float expectedLength = playfield.Path.HoldRail(start, start + 300).Length * playfield.DrawHeight + 32;
+        foreach (int delay in new[] { 100, 230, 380, 410, 500, 590, 660 })
             Scheduler.AddDelayed(() =>
             {
-                float expected = (NoteAppearance.Normal with { FadeIn = 720 }).Opacity(900 - delay);
+                float expected = Math.Clamp((delay + 100) / 720f, 0, 1);
+                expected = expected * expected * (3 - 2 * expected);
                 var rail = shortHold.Bar.Children.OfType<Box>().Single(b => b.Height > 0);
                 float drawn = rail.DrawColourInfo.Colour.TopLeft.Linear.A;
                 if (Math.Abs(drawn - .75f * expected) > .025f)
@@ -729,36 +818,46 @@ partial class Smoke : osu.Framework.Game
                     shortHold.Bar.Height != expectedLength || shortHold.Bar.FilledHeight != 0 ||
                     shortHold.Bar.Y != 0 || shortHold.Bar.CornerRadius != Math.Min(24, shortHold.Bar.Height / 2))
                     throw new Exception($"Stationary short bar at {delay} ms: {shortHold.Bar.Height} / {expectedLength}");
-                if (Math.Abs(tap.Ring.Width / tap.Diameter - 1.5f) > .001f ||
+                if (tap.Ring.Width <= tap.Diameter || tap.Ring.Width >= 2 * tap.Diameter ||
                     tap.Ring.Width != crowded.Ring.Width || tap.Ring.Width != shortHold.Ring.Width)
                     throw new Exception("Ring proportions must match across taps, holds and crowded lanes");
             }, delay);
 
         foreach (var target in new[] { tap, shortHold, fastHold })
         {
-            double good = target.HitObject.HitWindows.WindowFor(HitResult.Good);
+            double fadeEnd = target.Approach * .1;
             Scheduler.AddDelayed(() =>
             {
-                if (Math.Abs(target.Head.Alpha - .5f) > .04f || Math.Abs(target.Ring.Alpha - .375f) > .03f)
+                if (target.Ring.Alpha != 0 || target.Head.Alpha <= 0)
+                    throw new Exception("The ring must wait for 20% of the approach");
+            }, 905 - target.Approach * .8);
+            Scheduler.AddDelayed(() =>
+            {
+                if (Math.Abs(target.Ring.Alpha - .375f) > .01f)
+                    throw new Exception("Ring fade midpoint must scale with AR");
+            }, 905 - target.Approach * .45);
+            Scheduler.AddDelayed(() =>
+            {
+                if (Math.Abs(target.Head.Alpha - .5f) > .04f || target.Ring.Alpha >= .375f)
                     throw new Exception($"Halfway circle fade: {target.Head.Alpha}, {target.Ring.Alpha}");
-            }, 905 - Math.Round((target.Approach + good) / 10) * 5);
+            }, 905 - Math.Round((target.Approach + fadeEnd) / 10) * 5);
             Scheduler.AddDelayed(() =>
             {
                 if (target.Head.Alpha < .999f || target.Ring.Alpha < .749f)
-                    throw new Exception("Head and ring should finish fading at early Good");
-            }, 905 - good);
+                    throw new Exception("Head and ring should finish fading at 90%");
+            }, 905 - fadeEnd);
         }
-        float early = 0, before = 0, head = 0, tight = 0;
+        float early = 0, before = 0, head = 0, tight = 0, midpoint = 0;
         Scheduler.AddDelayed(() =>
         {
             early = tap.Ring.Width;
             if (fastHold.Bar.Height != expectedLength || fastHold.Bar.Alpha is <= 0 or >= 1)
                 throw new Exception("Fast approaches should fade in the entire bar");
-        }, 680);
+        }, 650);
         Scheduler.AddDelayed(() =>
         {
             if (fastHold.Bar.Height != expectedLength || fastHold.Progress != 0 ||
-                Math.Abs(fastHold.Ring.Width / fastHold.Diameter - 1.5f) > .001f)
+                fastHold.Ring.Width <= fastHold.Diameter)
                 throw new Exception("AR 11 short bar must stay still into the OD 0 early hit window");
         }, 710);
         Scheduler.AddDelayed(() =>
@@ -766,16 +865,14 @@ partial class Smoke : osu.Framework.Game
             before = tap.Ring.Width;
             tight = crowded.Ring.Width;
             head = tap.Diameter;
-            if (Math.Abs(before - 1.5f * head) > .001f ||
-                Math.Abs(tap.Ring.InnerRadius * before - 4.4f) > .001f || tap.Ring.Alpha != .75f * tap.Head.Alpha)
-                throw new Exception("Wrong ring size, thickness or opacity at -130 ms");
-        }, 775);
+            if (Math.Abs(before - 2f * head) > .001f ||
+                Math.Abs(tap.Ring.InnerRadius * before - 4.4f) > .001f || tap.Ring.Alpha is <= 0 or >= .75f)
+                throw new Exception("Wrong ring size, thickness or opacity at -180 ms");
+        }, 725);
         Scheduler.AddDelayed(() =>
         {
-            float expected = tap.Width + (before - tap.Width) * .25f;
-            if (Math.Abs(tap.Ring.Width - expected) > .01f)
-                throw new Exception($"Expected 75% contraction at -50 ms: {tap.Ring.Width} vs {expected}");
-        }, 855);
+            midpoint = tap.Ring.Width;
+        }, 805);
         Scheduler.AddDelayed(() =>
         {
             float width = earlyTap.Ring.Width;
@@ -786,32 +883,133 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (tap.Ring.Alpha <= 0 || tap.Judged || tap.Diameter <= head || spawn >= early || early >= before ||
-                before <= tap.Ring.Width || tap.Ring.Width < tap.Diameter || tap.Ring.Width > tap.Diameter * 1.08f ||
-                shortHold.Ring.Width != tap.Ring.Width || crowded.Ring.Width >= tight || tight != before || crowded.Ring.Width != tap.Ring.Width)
+                before <= tap.Ring.Width || tap.Ring.Width < tap.Diameter || tap.Ring.Width >= midpoint ||
+                tap.Diameter >= tap.Width || shortHold.Diameter >= shortHold.Width || crowded.Ring.Width >= tight || tight != before || crowded.Ring.Width != tap.Ring.Width)
                 throw new Exception("Only the outer ring should contract rapidly before the beat, including on crowded notes");
+        }, 845);
+        Scheduler.AddDelayed(() =>
+        {
+            foreach (var target in new[] { tap, shortHold, crowded })
+                if (target.Ring.Alpha <= 0 || target.Ring.Width <= target.Diameter)
+                    throw new Exception($"Ring closed too soon: {target.Ring.Width} vs {target.Diameter}, alpha {target.Ring.Alpha}");
+        }, 875);
+        Scheduler.AddDelayed(() =>
+        {
+            foreach (var target in new[] { tap, shortHold, crowded })
+                if (target.Ring.Alpha <= 0 || target.Ring.Width != target.Diameter)
+                    throw new Exception("Ring should meet the rim at -20 ms");
+            float expected = tap.Diameter + (before - tap.Diameter) * .75f;
+            if (Math.Abs(midpoint - expected) > .01f)
+                throw new Exception($"Expected 25% contraction at -100 ms: {midpoint} vs {expected}");
+            Console.WriteLine("PASS approach contraction from -180 ms to -20 ms");
         }, 885);
         Scheduler.AddDelayed(() =>
         {
-            foreach (var target in new[] { tap, shortHold, fastHold, crowded })
-                if (target.Ring.Alpha <= 0 || target.Ring.Width <= target.Diameter)
-                    throw new Exception($"Ring closed too soon: {target.Ring.Width} vs {target.Diameter}, alpha {target.Ring.Alpha}");
-        }, 905);
+            if (tap.Diameter != tap.Width || shortHold.Diameter >= shortHold.Width)
+                throw new Exception("Only tap heads should reach full size at -50 ms");
+        }, 855);
         Scheduler.AddDelayed(() =>
         {
-            foreach (var target in new[] { tap, shortHold, fastHold, crowded })
-                if (target.Ring.Alpha <= 0 || target.Ring.Width != target.Diameter)
-                    throw new Exception("Ring should meet the rim at +30 ms");
-            Console.WriteLine("PASS approach contraction from -130 ms to +30 ms");
-        }, 935);
+            if (fastHold.Ring.Alpha <= 0 || fastHold.Ring.Width <= fastHold.Diameter || tap.Ring.Alpha != 0)
+                throw new Exception("At -10 ms only the AR 11 ring should still be closing");
+        }, 895);
         Scheduler.AddDelayed(() =>
         {
-            if (tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width || tap.Ring.Width != tap.Width)
-                throw new Exception("Approach ring should hide after +30 ms with a full-sized head");
+            if (fastHold.Ring.Alpha != 0 || tap.Ring.Alpha != 0 || shortHold.Ring.Alpha != 0 || tap.Diameter != tap.Width || tap.Ring.Width != tap.Width)
+                throw new Exception("Approach ring should hide after -20 ms with a full-sized head");
             var inner = tinyHold.Inner;
             if (inner.Width <= 0 || inner.Width * tinyHold.Diameter / 2 >= tinyHold.Bar.Height)
                 throw new Exception("The brighter centre must leave the tail of a very short hold visible");
             Console.WriteLine("PASS stationary short hold fade-in, uniform approach rings and closure on the rim");
         }, 940);
+    }
+
+    private void checkHalfLength()
+    {
+        var path = new Sweep(new(), false, SweepLength.Half);
+        var field = new TestField(path);
+        Add(field);
+        double start = Time.Current + 2200;
+        var note = new Pulse { StartTime = start, Duration = 0, Lane = .5f, Height = path.At(start) };
+        note.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+        NoteLayout.Arrange([note], path);
+        var target = new TestTarget(note);
+        field.Add(target);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!target.IsAlive || Math.Abs(target.Head.Alpha - .5f) > .01f || target.Ring.Alpha <= 0)
+                throw new Exception("Half Length must show the full two-second approach");
+        }, 1105);
+        Scheduler.AddDelayed(() =>
+        {
+            if (target.Ring.Alpha <= 0 || target.Ring.Width != target.Diameter)
+                throw new Exception("Half Length ring should close 40 ms before the beat");
+        }, 2165);
+        Scheduler.AddDelayed(() => target.Press(Button.One), 2200);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!target.IsHit || target.Head.Alpha is <= 0 or >= 1 || target.Ring.Alpha <= 0)
+                throw new Exception("Half Length should still be fading 100 ms after a hit");
+        }, 2300);
+        Scheduler.AddDelayed(() =>
+        {
+            if (target.Head.Alpha != 0 || target.Ring.Alpha != 0)
+                throw new Exception("Half Length tap exit should finish after 180 ms");
+            Console.WriteLine("PASS Half Length preview, ring closure and hit animation");
+        }, 2390);
+    }
+
+    private void checkSweepAnimations()
+    {
+        var field = new TestField(new Sweep(new(), doubleLength: true));
+        Add(field);
+        double start = Time.Current + 900;
+        TestTarget add(float lane, double duration = 0, double extension = 0)
+        {
+            var pulse = new Pulse { StartTime = start + extension, Duration = duration, Lane = lane,
+                Height = field.Path.At(start + extension), PreviewExtension = extension };
+            pulse.ApplyDefaults(new ControlPointInfo(), new BeatmapDifficulty());
+            var target = new TestTarget(pulse);
+            field.Add(target);
+            return target;
+        }
+        var tap = add(.15f);
+        var hold = add(.45f, 1500);
+        var missed = add(.65f);
+        var grouped = add(.85f, extension: 300);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Head.Alpha != 0 || hold.Bar.Alpha != 0 || grouped.Head.Alpha != 0)
+                throw new Exception("DL notes appeared before the preview distance");
+        }, 390);
+        Scheduler.AddDelayed(() =>
+        {
+            if (Math.Abs(tap.Head.Alpha - .5f) > .01f || tap.Head.Alpha != grouped.Head.Alpha ||
+                hold.Bar.Alpha != 1 || tap.Ring.Alpha <= 0)
+                throw new Exception("DL entrance, Freeze Frame grouping or long bar fade");
+        }, 630);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Ring.Width != tap.Diameter || tap.Ring.Alpha <= 0 || !tap.Accepts(start - 140))
+                throw new Exception("DL should close at -10 ms and keep the OD 5 hit window");
+        }, 895);
+        Scheduler.AddDelayed(() => { tap.Press(Button.One); hold.Press(Button.Two); }, 900);
+        Scheduler.AddDelayed(() =>
+        {
+            if (tap.Head.Alpha != 0 || tap.Ring.Alpha != 0 || hold.Judged)
+                throw new Exception("DL tap exit or hold timing");
+        }, 955);
+        Scheduler.AddDelayed(() =>
+        {
+            if (missed.IsAlive && missed.Alpha > .001f)
+                throw new Exception("DL missed tap should finish fading 50 ms after the deadline");
+        }, 1115);
+        Scheduler.AddDelayed(() =>
+        {
+            if (!hold.IsHit || hold.Progress != 1 || Math.Abs(hold.Bar.Scale.X * hold.Bar.Width - 2) > .01f)
+                throw new Exception("DL hold must finish on time and squeeze over 80 ms");
+            Console.WriteLine("PASS sweep-driven DL entrances, Freeze Frame, tap exits, misses and long holds");
+        }, 2490);
     }
 
     private void checkColumnMotion()
@@ -874,7 +1072,7 @@ partial class Smoke : osu.Framework.Game
                 var target = notes[1];
                 var bar = target.Bar;
                 float opacity = bar.Alpha * target.Alpha;
-                if (bar.Full || bar.Height != misses.Path.HoldRail(start, start + 400).Length * misses.DrawHeight ||
+                if (bar.Full || bar.Height != misses.Path.HoldRail(start, start + 400).Length * misses.DrawHeight + 32 ||
                     bar.Y != 0 || bar.Scale != osuTK.Vector2.One || opacity <= 0 || opacity >= previousOpacity)
                     throw new Exception("A missed short bar should fade in place without changing length or width");
                 float tapOpacity = tap.IsAlive ? tap.Core.DrawColourInfo.Colour.TopLeft.Linear.A : 0;
@@ -1065,6 +1263,8 @@ partial class Smoke : osu.Framework.Game
         checkGameplayMods();
         checkApproach();
         checkColumnMotion();
+        checkSweepAnimations();
+        checkHalfLength();
         checkPlate();
         checkTouch();
         checkLocalReplay();
@@ -1075,6 +1275,16 @@ partial class Smoke : osu.Framework.Game
             Size = new osuTK.Vector2(28, 22), Icon = standardIcon
         });
         var icon = new Cy2Ruleset().CreateIcon();
+        Scheduler.AddDelayed(() =>
+        {
+            foreach (var glyph in new[] { ModIcons.DoubleLength, ModIcons.HalfLength, ModIcons.LocalReplay })
+            {
+                var texture = Fonts.Get(glyph.FontName, glyph.Icon)?.Texture;
+                if (texture == null || texture.Width != 120 || texture.Height != 84)
+                    throw new Exception($"Missing or incorrectly sized {glyph.FontName} {(int)glyph.Icon}: {texture?.Width} x {texture?.Height}");
+            }
+            Console.WriteLine("PASS registered DL, HL and LR glyphs on native 120 x 84 canvases");
+        }, 250);
         var slot = new osu.Game.Graphics.Containers.ConstrainedIconContainer
         {
             Size = new osuTK.Vector2(28, 22), Icon = icon
@@ -1167,6 +1377,9 @@ partial class Smoke : osu.Framework.Game
         var boundary = addNote(.15f, 2600, 250);
         var tap = addNote(.9f, 0, 900);
         var edgeTap = addNote(.2f, 0, 1050, hardRock: true);
+        var leftDouble = addNote(.25f, 0, 2350);
+        var rightDouble = addNote(.75f, 0, 2350);
+        leftDouble.HitObject.ChordSize = rightDouble.HitObject.ChordSize = 2;
         var forgiving = addNote(.3f, 0, 1950, od: 2);
         var input = new InputState();
         void press(Button key) => field.OnPressed(new KeyBindingPressEvent<Button>(input, key));
@@ -1223,8 +1436,8 @@ partial class Smoke : osu.Framework.Game
             boundary.CheckCentre(boundary.Bar.HeadColour);
             if (b.Inner.Width >= shortRing.Width * (1 - shortRing.InnerRadius) ||
                 boundary.Inner.Width >= progressRing.Width * (1 - progressRing.InnerRadius) ||
-                a.Ring.Alpha != a.Head.Alpha * .75f || b.Ring.Alpha != .75f * b.Head.Alpha || gold.Ring.Alpha != .75f * gold.Head.Alpha)
-                throw new Exception("The centres must clear both progress rings and approach rings should use 75% of head opacity");
+                a.Ring.Alpha >= a.Head.Alpha * .75f || b.Ring.Alpha >= .75f * b.Head.Alpha || gold.Ring.Alpha != .75f * gold.Head.Alpha)
+                throw new Exception("The centres must clear both progress rings and the delayed ring fade must catch up by the end");
             Console.WriteLine("PASS opaque inner and outer colours on taps, chains and both holds");
             if (progressRing.Width >= boundary.Core.Width || !progressRing.Colour.Equals(boundary.Rim.Colour))
                 throw new Exception("Long hold progress must stay inside the gold centre and clear of the white rim");
@@ -1243,12 +1456,12 @@ partial class Smoke : osu.Framework.Game
             if (a.Ring.Alpha <= 0 || initialRing <= a.Diameter)
                 throw new Exception("Missing Cy2 approach outline");
             if (!boundary.Bar.Full || Math.Abs(boundary.Bar.DrawHeight - .84f * field.DrawHeight) > .1f
-                || boundary.Bar.Alpha is <= 0 or >= 1 || boundary.Head.Alpha is <= 0 or >= 1 || boundary.Progress != 0)
-                throw new Exception($"Expected fading full-height hold, got {boundary.Bar.Alpha}, {boundary.Bar.DrawHeight}");
+                || boundary.Bar.Alpha != 1 || boundary.Head.Alpha is <= 0 or >= 1 || boundary.Progress != 0)
+                throw new Exception($"Expected fully visible rail and fading head, got {boundary.Bar.Alpha}, {boundary.Bar.DrawHeight}");
             barLength = sustained.Bar.DrawHeight;
             openingWidth = boundary.Bar.Scale.X;
-            if (barLength <= 0 || Math.Abs(barLength - 3 * b.Bar.DrawHeight) > .01)
-                throw new Exception("Expected 3x duration bar before key press");
+            if (barLength <= 0 || Math.Abs(barLength - 32 - 3 * (b.Bar.DrawHeight - 32)) > .01)
+                throw new Exception("Expected identical extensions on bars with a 3:1 duration ratio");
             var limits = field.Limits;
             if (limits.Length != 2 || limits.Min(l => l.Y) != Sweep.Margin || limits.Max(l => l.Y) != 1 - Sweep.Margin)
                 throw new Exception("Sweep boundaries");
@@ -1260,6 +1473,8 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Judgement line should span the field");
         }, 100);
         Scheduler.AddDelayed(() => keyboard.Key(Key.S), 135);
+        // Compare against peak size, since the ring is still expanding at the first sample.
+        Scheduler.AddDelayed(() => initialRing = a.Ring.Width, 175);
         Scheduler.AddDelayed(() =>
         {
             restingWidth = b.Bar.Scale.X;
@@ -1267,8 +1482,8 @@ partial class Smoke : osu.Framework.Game
                 boundary.Bar.Alpha != 1 || boundary.Bar.Width != b.Bar.Width ||
                 boundary.Bar.Scale.Y != 1 || boundary.Bar.X != 0 || boundary.Bar.Origin != Anchor.TopCentre)
                 throw new Exception("The striped column should open from the centre to the width of a short hold");
-            if (a.Ring.Width <= initialRing || a.Ring.Width <= a.Diameter)
-                throw new Exception("Cy2 outline should grow until the closing animation");
+            if (a.Ring.Width >= initialRing || a.Ring.Width <= a.Diameter)
+                throw new Exception("Cy2 outline should contract before the beat");
             if (!gold.IsHit) throw new Exception("S should tap a gold link without mouse movement");
             field.CheckJudgement(gold, gold.Result.Type);
             if (!gold.Feedback.StartsWith("EARLY ") || !gold.Feedback.EndsWith(" MS") || gold.Result.TimeOffset >= 0)
@@ -1280,7 +1495,7 @@ partial class Smoke : osu.Framework.Game
             if (approachDiameter <= 0 || hitDiameter <= approachDiameter || hitDiameter < 127)
                 throw new Exception($"Note growth: {approachDiameter} to {hitDiameter}");
             press(Button.One);
-            if (a.Ring.Width <= a.Width || a.Diameter != a.Width) throw new Exception("On-time hit used stale head size");
+            if (a.Ring.Width != a.Width || a.Diameter != a.Width) throw new Exception("On-time hit used stale head size");
             if (a.Feedback != "ON TIME") throw new Exception($"Centre timing: {a.Feedback}");
             press(Button.One);
             if (!b.Accepts(Time.Current)) throw new Exception("Repeated key consumed a second note");
@@ -1311,7 +1526,7 @@ partial class Smoke : osu.Framework.Game
         Scheduler.AddDelayed(() =>
         {
             if (field.Plate.Alpha != 1) throw new Exception("Plate should appear in Cy2catch");
-            if (tap.Approach != 850 || tap.Head.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
+            if (tap.Approach != 1000 || tap.Head.Alpha is <= 0 or >= 1 || edgeTap.Approach != 550)
                 throw new Exception("Incorrect normal fade or HR approach");
             if (Math.Abs(boundary.Bar.Scale.X / restingWidth - 1.5f) > .001f)
                 throw new Exception("Approach should reach playing width before the key press");
@@ -1336,7 +1551,7 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Completed short hold should fade in place");
             Console.WriteLine("PASS short bar press highlight, completion and miss fades");
             if (!b.IsHit || !field.CatchChains) throw new Exception("Hold completion or Cy2catch transition");
-            if (tap.Ring.Alpha != .75f * tap.Head.Alpha || Math.Abs(tap.Ring.Width / tap.Diameter - 1.5f) > .001f || sustained.Ring.Alpha != 0)
+            if (tap.Ring.Alpha >= .75f * tap.Head.Alpha || tap.Ring.Width <= tap.Diameter || tap.Ring.Width >= 2 * tap.Diameter || sustained.Ring.Alpha != 0)
                 throw new Exception("Cy2catch approach outline and active hold");
             if (tap.Head.Alpha is <= 0 or >= 1) throw new Exception("Circle should still be fading toward Good");
             checkFixed();
@@ -1349,9 +1564,9 @@ partial class Smoke : osu.Framework.Game
         }, 910);
         Scheduler.AddDelayed(() =>
         {
-            if (field.CatchChains || Math.Abs(edgeTap.Ring.Width / edgeTap.Diameter - 1.5f) > .001f)
-                throw new Exception("Hard Rock ring should keep the same proportion in Cy2");
-        }, 1200);
+            if (field.CatchChains || edgeTap.Ring.Width <= edgeTap.Diameter || edgeTap.Ring.Width >= 2 * edgeTap.Diameter)
+                throw new Exception("Hard Rock ring should still be expanding in Cy2");
+        }, 1150);
         Scheduler.AddDelayed(() =>
         {
             if (field.CatchChains || field.Plate.Alpha != 0 || field.Line.DrawWidth != field.DrawWidth) throw new Exception("Cy2 transition");
@@ -1393,9 +1608,26 @@ partial class Smoke : osu.Framework.Game
             Console.WriteLine("PASS blue and teal taps, white outlines for taps, links, holds and Traceable");
             if (boundary.Progress is not (> .47 and < .53) || boundary.Bar.FilledHeight != 0)
                 throw new Exception($"Expected half circle, got {boundary.Progress}");
-            if (boundary.Bar.Scale.X / restingWidth is not (> .83f and < .94f))
-                throw new Exception("The long hold should narrow smoothly during the hold");
+            if (boundary.Bar.Scale.X / restingWidth is not (> 1.42f and < 1.46f))
+                throw new Exception("The long hold should remain wide at halfway");
         }, 1900);
+        Scheduler.AddDelayed(() =>
+        {
+            press(Button.Four);
+            release(Button.Four);
+            press(Button.Four);
+            release(Button.Four);
+            if (!leftDouble.IsHit || rightDouble.Judged) throw new Exception("One key cleared a double");
+            press(Button.Two);
+            release(Button.Two);
+            if (!rightDouble.IsHit) throw new Exception("Second distinct key missed a double");
+            Console.WriteLine("PASS double requires two distinct keys");
+        }, 2700);
+        Scheduler.AddDelayed(() =>
+        {
+            if (boundary.Bar.Scale.X / restingWidth is not (> .54f and < .58f))
+                throw new Exception("Long hold should narrow fastest just before release");
+        }, 3100);
         Scheduler.AddDelayed(() => keyboard.Key(Key.Z), 2450);
         Scheduler.AddDelayed(() =>
         {
@@ -1407,13 +1639,23 @@ partial class Smoke : osu.Framework.Game
         {
             if (!boundary.IsHit || boundary.Progress != 1 || boundary.Bar.FilledHeight != 0)
                 throw new Exception("Yellow hold should complete the circle");
+            if (Math.Abs(boundary.Bar.Scale.X * boundary.Bar.Width / restingWidth - 18) > .01f)
+                throw new Exception("Long hold must retain 25% of 72 units at release");
+        }, 3205);
+        Scheduler.AddDelayed(() =>
+        {
             field.CheckJudgement(boundary, HitResult.Perfect);
+            float width = boundary.Bar.Scale.X * boundary.Bar.Width / restingWidth;
+            if (width is <= 2 or >= 18) throw new Exception("Long hold should narrow during build-out");
+        }, 3285);
+        Scheduler.AddDelayed(() =>
+        {
             if (Math.Abs(boundary.Bar.Scale.X * boundary.Bar.Width / restingWidth - 2) > .01f)
-                throw new Exception("Long hold should end as a thin line without rebounding");
+                throw new Exception("Long hold should finish its exit as a thin line");
             keyboard.ReleaseKey(Key.P);
             Console.WriteLine("PASS normal and HR timing, short column, yellow ring at 0%, 50% and 100%");
             Exit();
-        }, 3250);
+        }, 3370);
     }
 }
 

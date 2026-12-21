@@ -40,13 +40,13 @@ def release(work):
         sys.exit("Install the .NET 10 SDK and put dotnet on PATH.")
 
     # An explicit set keeps handoffs, local notes and client binaries out of releases.
-    patterns = ["Cy2Osu/*.cs", "Cy2Osu/*.csproj", "Cy2Osu/sh_Cy2Oval.fs", "Tests/*.cs",
+    patterns = ["Cy2Osu/Fonts/Cy2Mods*", "Cy2Osu/Fonts/generate.py", "Cy2Osu/*.cs", "Cy2Osu/*.csproj", "Cy2Osu/sh_Cy2Oval.fs", "Tests/*.cs",
                 "Tests/*.csproj", "Cy2Osu.slnx", "Directory.Build.props", "LICENSE", "README.md",
                 "MOD-COMPATIBILITY.md", "RELEASE.md", ".gitignore", "check.sh", "bridge.py", "release.py"]
     sources = {p.relative_to(root).as_posix(): p.read_bytes() for pattern in patterns for p in root.glob(pattern)}
     for name, data in sources.items():
         path = work / name
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
     subprocess.run([dotnet, "build", "Cy2Osu.slnx", "-c", "Release", "-m:1", "-warnaserror",
                     "-p:UseSharedCompilation=false"], cwd=work, env=env, check=True)

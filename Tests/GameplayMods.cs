@@ -44,6 +44,22 @@ static class GameplayMods
         check(local.DeepClone().Equals(local) && !local.UserPlayable && !local.ValidForMultiplayer &&
               conflicts(local, mods["AT"]) && conflicts(local, mods["CN"]) && !conflicts(local, mods["DT"]) &&
               rules.GetAutoplayMod() is Cy2ModAutoplay && score.CalculateFor([local]) == 1, "Local Replay registration");
+        var dl = mods["DL"];
+        mods.Remove("DL");
+        check(dl is Cy2ModDoubleLength && dl.Type == ModType.Conversion && dl.DeepClone().Equals(dl)
+              && score.CalculateFor([dl]) == 1, "Double Length registration, cloning and score");
+        var hl = mods["HL"];
+        mods.Remove("HL");
+        check(hl is Cy2ModHalfLength && hl.Type == ModType.Fun && hl.DeepClone().Equals(hl)
+              && score.CalculateFor([hl]) == 1 && hl.IncompatibleMods.Contains(dl.GetType())
+              && dl.IncompatibleMods.Contains(hl.GetType()), "Half Length registration, score and DL exclusion");
+        var ho = mods["HO"];
+        mods.Remove("HO");
+        var mania = new osu.Game.Rulesets.Mania.Mods.ManiaModHoldOff();
+        check(ho is Cy2ModHoldOff && ho.Type == ModType.Conversion && ho.Icon.Equals(mania.Icon) &&
+              ho.Name == mania.Name && ho.DeepClone().Equals(ho) &&
+              score.CalculateFor([ho]) == new osu.Game.Rulesets.Mania.ManiaRuleset()
+                  .CreateScoreMultiplierCalculator(context).CalculateFor([mania]), "Hold Off matches mania");
         check(mods.Count == 19, $"Expected 19 unique mods, got {mods.Count}");
         var map = Map();
         Beatmap<Pulse> convert(params Mod[] enabled) => (Beatmap<Pulse>)map.GetPlayableBeatmap(rules.RulesetInfo, enabled);
@@ -67,6 +83,33 @@ static class GameplayMods
         Console.WriteLine("PASS 19 mod registrations, icons, settings clones, conflicts, individual and paired multipliers");
 
         var plain = convert();
+        var slower = convert(hl);
+        using (var stage = new Stage(rules, slower, [hl]))
+        {
+            var path = ((Field)stage.Playfield).Path;
+            check(Math.Abs(path.At(2000) - .5f) < .001 && Math.Abs(path.At(4000) - (1 - Sweep.Margin)) < .001
+                  && path.At(7200) == Sweep.Margin, "HL reverses every eight beats across tempo changes");
+            check(slower.HitObjects.Count == plain.HitObjects.Count && slower.HitObjects.Zip(plain.HitObjects).All(pair =>
+                pair.First.StartTime == pair.Second.StartTime && pair.First.EndTime == pair.Second.EndTime &&
+                pair.First.Height == path.At(pair.First.StartTime) && pair.First.HitRadiusMs == pair.Second.HitRadiusMs),
+                "HL aligns heads without retiming notes or judgements");
+            check(!path.HoldRail(1750, 2250).Full && path.HoldRail(3750, 4250).Full &&
+                slower.HitObjects[0].PreviewDuration == 2000, "HL hold turns and preview lifetime");
+        }
+        Console.WriteLine("PASS Half Length conversion, tempo changes, input timing, holds and playfield");
+        var doubled = convert(dl);
+        using (var stage = new Stage(rules, doubled, [dl]))
+        {
+            var path = ((Field)stage.Playfield).Path;
+            check(Math.Abs(path.At(1000) - (1 - Sweep.Margin)) < .001 && path.At(2000) == Sweep.Margin &&
+                  Math.Abs(path.At(4800) - (1 - Sweep.Margin)) < .001, "DL reverses every two beats across tempo changes");
+            check(doubled.HitObjects.Count == plain.HitObjects.Count && doubled.HitObjects.Zip(plain.HitObjects).All(pair =>
+                  pair.First.StartTime == pair.Second.StartTime && pair.First.EndTime == pair.Second.EndTime &&
+                  pair.First.Height == path.At(pair.First.StartTime) && pair.First.HitRadiusMs == pair.Second.HitRadiusMs),
+                  "DL keeps timings and aligns notes with the faster line");
+            check(path.HoldRail(750, 1250).Full && !path.HoldRail(750, 1000).Full, "DL hold reversal and boundary contact");
+        }
+        Console.WriteLine("PASS Double Length conversion, tempo changes, holds and playfield");
         var configuredHidden = new Cy2ModHidden { OnlyFadeApproachCircles = { Value = true } };
         var configuredGrow = new Cy2ModGrow { StartScale = { Value = .2f } };
         var configuredLight = new Cy2ModFlashlight { SizeMultiplier = { Value = 1.5f } };
@@ -98,6 +141,23 @@ static class GameplayMods
         tp.Seed.Value = 1729;
         var targets = convert(tp);
         var again = convert(tp.DeepClone());
+        var vertical = new Cy2ModMirror { Reflection = { Value = OsuModMirror.MirrorType.Vertical } };
+        var practiceHL = convert(hl, tp, vertical);
+        using (var stage = new Stage(rules, practiceHL, [hl, tp, vertical]))
+        {
+            var path = ((Field)stage.Playfield).Path;
+            check(practiceHL.HitObjects.Count == targets.HitObjects.Count && path.At(4000) < .1f &&
+                  practiceHL.HitObjects.All(n => n.Height == path.At(n.StartTime) && n.PreviewDuration > n.Appearance.Approach),
+                  "Half Length with vertical Mirror and Target Practice");
+        }
+        var practiceDL = convert(dl, tp, vertical);
+        using (var stage = new Stage(rules, practiceDL, [dl, tp, vertical]))
+        {
+            var path = ((Field)stage.Playfield).Path;
+            check(practiceDL.HitObjects.Count == targets.HitObjects.Count && path.At(1000) < .1f &&
+                  practiceDL.HitObjects.All(n => n.Height == path.At(n.StartTime)),
+                  "Double Length with vertical Mirror and Target Practice");
+        }
         check(targets.HitObjects.Count > 3 && targets.HitObjects.Count != plain.HitObjects.Count &&
               targets.HitObjects.All(t => t.Duration == 0 && !t.Chain && t.HitWindows != null) &&
               targets.HitObjects.Select(t => (t.StartTime, t.Lane)).SequenceEqual(again.HitObjects.Select(t => (t.StartTime, t.Lane))),
@@ -164,7 +224,7 @@ partial class Smoke
             var chart = (Beatmap<Pulse>)source.GetPlayableBeatmap(rules.RulesetInfo, [mod]);
             var playfield = new TestField();
             Add(playfield);
-            return chart.HitObjects.Take(count).Select(note =>
+            return chart.HitObjects.DistinctBy(n => n.StartTime).Take(count).Select(note =>
             {
                 var target = new TestTarget(note);
                 if (mod is IApplicableToDrawableHitObject applicable)
@@ -184,7 +244,7 @@ partial class Smoke
         var practice = show(new Cy2ModTargetPractice())[1];
         Scheduler.AddDelayed(() =>
         {
-            if (freeze[0].Approach != 850 || freeze[3].Approach != 1600 || freeze[4].Approach != 850 ||
+            if (freeze[0].Approach != 1000 || freeze[3].Approach != 1750 || freeze[4].Approach != 1000 ||
                 freeze.Take(4).Any(n => !n.IsAlive || n.Head.Alpha <= 0) || freeze[4].IsAlive)
                 throw new Exception("Freeze Frame should preview a combo together");
             if (hidden.Head.Alpha <= 0 || hidden.Ring.Alpha != 0 || visible.Ring.Alpha != 0 ||

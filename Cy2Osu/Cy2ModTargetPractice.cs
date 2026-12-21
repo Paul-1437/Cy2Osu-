@@ -68,7 +68,7 @@ public sealed class Cy2ModTargetPractice : Mod, IHasSeed, IHidesApproachCircles,
         standard.ApplyToBeatmap(source);
         // A map shorter than one grid interval may have no beat inside its playable span.
         if (source.HitObjects.Count == 0) source.HitObjects.Add(first);
-        var sweep = new Sweep(chart.ControlPointInfo);
+        var sweep = Sweep.For(chart);
         var difficulty = chart.Difficulty.Clone();
         ApplyToDifficulty(difficulty);
         var appearance = chart.HitObjects[0].Appearance.WithApproachRate(difficulty.ApproachRate);

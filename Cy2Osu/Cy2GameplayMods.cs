@@ -1,3 +1,5 @@
+using osu.Framework.Graphics.Sprites;
+using osu.Framework.Localisation;
 using osu.Game.Beatmaps;
 using osu.Game.Graphics;
 using osu.Game.Rulesets.Mods;
@@ -7,6 +9,51 @@ using osu.Game.Rulesets.Osu.Mods;
 using osu.Game.Screens.Edit;
 
 namespace osu.Game.Rulesets.Cy2Osu;
+
+public sealed class Cy2ModDoubleLength : Mod, IApplicableToBeatmapConverter
+{
+    public override Type[] IncompatibleMods => [typeof(Cy2ModHalfLength)];
+    public override string Name => "Double Length";
+    public override string Acronym => "DL";
+    public override ModType Type => ModType.Conversion;
+    public override IconUsage? Icon => ModIcons.DoubleLength;
+    public override LocalisableString Description => "The judgement line crosses the field in two beats instead of four.";
+
+    public void ApplyToBeatmapConverter(IBeatmapConverter converter)
+    {
+        if (converter is ChartConverter chart) chart.Length = SweepLength.Double;
+    }
+}
+
+public sealed class Cy2ModHalfLength : Mod, IApplicableToBeatmapConverter
+{
+    public override string Name => "Half Length";
+    public override string Acronym => "HL";
+    public override ModType Type => ModType.Fun;
+    public override IconUsage? Icon => ModIcons.HalfLength;
+    public override Type[] IncompatibleMods => [typeof(Cy2ModDoubleLength)];
+    public override LocalisableString Description => "The judgement line takes eight beats to cross the field. Music speed stays the same.";
+
+    public void ApplyToBeatmapConverter(IBeatmapConverter converter)
+    {
+        if (converter is ChartConverter chart) chart.Length = SweepLength.Half;
+    }
+}
+
+public sealed class Cy2ModHoldOff : Mod, IApplicableToBeatmapConverter
+{
+    private static readonly Mania.Mods.ManiaModHoldOff reference = new();
+    public override string Name => reference.Name;
+    public override string Acronym => reference.Acronym;
+    public override ModType Type => reference.Type;
+    public override IconUsage? Icon => reference.Icon;
+    public override LocalisableString Description => reference.Description;
+
+    public void ApplyToBeatmapConverter(IBeatmapConverter converter)
+    {
+        if (converter is ChartConverter chart) chart.HoldOff = true;
+    }
+}
 
 public sealed class Cy2ModMuted : ModMuted<Pulse>;
 
@@ -39,7 +86,7 @@ public sealed class Cy2ModFreezeFrame : OsuModFreezeFrame, IApplicableToBeatmap
 {
     void IApplicableToBeatmap.ApplyToBeatmap(IBeatmap beatmap)
     {
-        var sweep = new Sweep(beatmap.ControlPointInfo);
+        var sweep = Sweep.For(beatmap);
         var notes = beatmap.HitObjects.OfType<Pulse>();
         bool useCombos = notes.Skip(1).Any(n => n.NewCombo);
         double? start = null;

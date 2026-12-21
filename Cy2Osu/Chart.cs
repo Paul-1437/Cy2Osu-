@@ -9,15 +9,24 @@ using osu.Game.Rulesets.Osu.Scoring;
 
 namespace osu.Game.Rulesets.Cy2Osu;
 
+internal enum SweepLength { Double = 2, Normal = 4, Half = 8 }
+
 // Integrate tempo changes so the sweep never jumps when BPM changes.
 public sealed class Sweep
 {
     private readonly double[] times, lengths, beats;
     private readonly bool inverted;
 
-    public Sweep(ControlPointInfo info, bool inverted = false)
+    internal static Sweep For(IBeatmap map, bool inverted = false) =>
+        new(map.ControlPointInfo, inverted, (map as Cy2Beatmap)?.Length ?? SweepLength.Normal);
+
+    public Sweep(ControlPointInfo info, bool inverted = false, bool doubleLength = false)
+        : this(info, inverted, doubleLength ? SweepLength.Double : SweepLength.Normal) { }
+
+    internal Sweep(ControlPointInfo info, bool inverted, SweepLength length)
     {
         this.inverted = inverted;
+        beatsPerSweep = (int)length;
         var points = info.TimingPoints;
         times = points.Select(p => p.Time).ToArray();
         lengths = points.Select(p => Math.Max(1, p.BeatLength)).ToArray();
@@ -33,9 +42,30 @@ public sealed class Sweep
         return times.Length == 0 ? ms / 500 : beats[i] + (ms - times[i]) / lengths[i];
     }
 
+    // Map signed travel to the equivalent point on the original four-beat
+    // sweep. Unfolded beats keep advancing through turns and vertical mirrors.
+    private double mapTravel(double anchor, double time, double factor)
+    {
+        if (factor == 1) return time;
+        if (times.Length == 0) return anchor + (time - anchor) * factor;
+        double origin = BeatAt(anchor);
+        double beat = origin + (BeatAt(time) - origin) * factor;
+        int i = Array.BinarySearch(beats, beat);
+        if (i < 0) i = Math.Max(0, ~i - 1);
+        return times[i] + (beat - beats[i]) * lengths[i];
+    }
+
+    internal double VisualOffset(double anchor, double time) =>
+        mapTravel(anchor, time, 4 / beatsPerSweep) - anchor;
+
+    internal double TimeAtOffset(double anchor, double offset) =>
+        mapTravel(anchor, anchor + offset, beatsPerSweep / 4);
+
+    internal bool SlowerThanNormal => beatsPerSweep > 4;
+
     public const float Margin = .08f;
     private const float travel = 1 - 2 * Margin;
-    private const double beatsPerSweep = 4;
+    private readonly double beatsPerSweep;
     private const double rounding = .5;
 
     private double phase(double ms)
@@ -82,6 +112,16 @@ public class Pulse : HitObject, IHasDuration
     public bool Chain;
     internal bool NewCombo;
     internal double PreviewExtension;
+    internal Sweep SlowSweep;
+    internal double PreviewDuration
+    {
+        get
+        {
+            double first = StartTime - PreviewExtension;
+            return SlowSweep == null ? Appearance.Approach + PreviewExtension
+                : StartTime - SlowSweep.TimeAtOffset(first, -Appearance.Approach);
+        }
+    }
     internal osu.Framework.Graphics.Colour4? RhythmColour;
     internal double? PracticeBeatLength;
     public double HitRadiusMs => HitWindows?.WindowFor(HitResult.Meh) ?? PulseWindows.DefaultRadius;
@@ -112,9 +152,11 @@ public sealed class PulseWindows : HitWindows
 
 public sealed class Cy2Beatmap : Beatmap<Pulse>
 {
+    internal SweepLength Length { get; init; } = SweepLength.Normal;
+
     public override IEnumerable<BeatmapStatistic> GetStatistics()
     {
-        var sweep = new Sweep(ControlPointInfo);
+        var sweep = Sweep.For(this);
         int taps = 0, shortHolds = 0, longHolds = 0;
         foreach (var note in HitObjects)
         {
@@ -141,7 +183,10 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
     public NoteAppearance Appearance { get; set; } = NoteAppearance.Normal;
     public PulseWindows Windows { get; set; } = new(source.Difficulty.OverallDifficulty);
 
-    protected override Beatmap<Pulse> CreateBeatmap() => new Cy2Beatmap();
+    internal bool HoldOff { get; set; }
+    internal SweepLength Length { get; set; } = SweepLength.Normal;
+
+    protected override Beatmap<Pulse> CreateBeatmap() => new Cy2Beatmap { Length = Length };
 
     public override bool CanConvert() => Beatmap.HitObjects.All(h => h is ManiaHitObject or IHasPosition);
 
@@ -188,7 +233,7 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
     protected override Beatmap<Pulse> ConvertBeatmap(IBeatmap original, CancellationToken token)
     {
         var chart = base.ConvertBeatmap(original, token);
-        var sweep = new Sweep(original.ControlPointInfo);
+        var sweep = Sweep.For(chart);
         var notes = chart.HitObjects;
         LimitChords(notes);
         foreach (var note in notes)
@@ -207,6 +252,15 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
                 && Math.Abs(n.Lane - notes[i-1].Lane) <= .30f ? run + 1 : 1;
             if (run >= 4) n.Chain = notes[i-1].Chain = notes[i-2].Chain = notes[i-3].Chain = true;
         }
+        if (original.BeatmapInfo.Ruleset?.ShortName == "osu")
+            addDoubles(notes, sweep, original.ControlPointInfo.TimingPoints.Count > 0, token);
+
+        // Preserve the original starts, doubles and links. Remove tails before
+        // layout so converted holds behave like ordinary taps in both modes.
+        if (HoldOff)
+            foreach (var note in notes)
+                if (note.Duration > 0) note.EndTime = note.StartTime;
+
         // Classify chains from musical patterns before resolving visual collisions.
         NoteLayout.Arrange(notes, sweep, token);
         foreach (var chord in notes.GroupBy(n => n.StartTime))
@@ -216,5 +270,35 @@ public class ChartConverter(IBeatmap source, Ruleset ruleset) : BeatmapConverter
         }
 
         return chart;
+    }
+
+    // Evaluate the original sequence so adding a partner never changes later eligibility.
+    private static void addDoubles(List<Pulse> notes, Sweep sweep, bool timed, CancellationToken token)
+    {
+        const double clearance = 180;
+        double previousEnd = double.NegativeInfinity, lastDouble = double.NegativeInfinity;
+        var result = new List<Pulse>(notes.Count);
+        for (int i = 0; i < notes.Count; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var note = notes[i];
+            result.Add(note);
+            double beat = sweep.BeatAt(note.StartTime);
+            double next = i + 1 < notes.Count ? notes[i + 1].StartTime : double.PositiveInfinity;
+            bool isolated = note.StartTime - previousEnd >= clearance && next - note.EndTime >= clearance;
+            previousEnd = Math.Max(previousEnd, note.EndTime);
+            bool accent = note.NewCombo || (timed && Math.Abs(beat - 8 * Math.Round(beat / 8)) <= .01);
+            if (!isolated || note.Chain || !accent || beat - lastDouble < 3.99) continue;
+
+            lastDouble = beat;
+            result.Add(new Pulse
+            {
+                StartTime = note.StartTime, EndTime = note.EndTime, Height = note.Height,
+                Lane = note.Lane < .5f ? note.Lane + .4f : note.Lane - .4f,
+                Appearance = note.Appearance, HitWindows = note.HitWindows
+            });
+        }
+        notes.Clear();
+        notes.AddRange(result);
     }
 }
