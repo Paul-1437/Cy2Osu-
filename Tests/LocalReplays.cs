@@ -43,7 +43,8 @@ partial class Smoke
         autoField.Add(target);
         Scheduler.AddDelayed(() =>
         {
-            if (!autoplay.ModeKey() || autoField.CatchChains) throw new Exception("Autoplay M switch failed");
+            if (autoField.CatchChains || !autoplay.ModeKey() || !autoField.CatchChains ||
+                !autoplay.ModeKey() || autoField.CatchChains) throw new Exception("Autoplay M switch failed");
         }, 100);
         Scheduler.AddDelayed(() =>
         {
@@ -140,11 +141,11 @@ partial class Smoke
                 }
                 using var auto = new ReplayStage(map, [new Cy2ModAutoplay()]);
                 auto.Attach(score);
-                if (!((Field)auto.Playfield).CatchChains) throw new Exception("Autoplay needs Cy2catch for catching links");
-                if (!auto.ModeKey() || ((Field)auto.Playfield).CatchChains || auto.ModeKey(true) ||
-                    !auto.ModeKey() || !((Field)auto.Playfield).CatchChains || stage.ModeKey())
+                if (((Field)auto.Playfield).CatchChains) throw new Exception("Autoplay must start in Cy2");
+                if (!auto.ModeKey() || !((Field)auto.Playfield).CatchChains || auto.ModeKey(true) ||
+                    !auto.ModeKey() || ((Field)auto.Playfield).CatchChains || stage.ModeKey())
                     throw new Exception("Live M should toggle only Autoplay and ignore repeats");
-                Console.WriteLine("PASS Cy2 default, legacy recording switches and automatic Cy2catch playback");
+                Console.WriteLine("PASS Cy2 default, legacy recording switches and Autoplay in Cy2");
                 handler.GamefieldToScreenSpace = v => v;
                 foreach (var frame in frames)
                 {

@@ -2,7 +2,7 @@
 
 [Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
 
-Community desktop ruleset for osu!(lazer). See the [1.1.0 release notes](RELEASE.md) for compatibility and installation. Play starts in **Cy2** with a plain white judgement line. Press **M** or tap the mode label at the top left to switch between Cy2 and Cy2catch. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of note heads. The line still spans the screen.
+Community desktop ruleset for osu!(lazer). See the [1.1.1 release notes](RELEASE.md) for compatibility and installation. Play starts in **Cy2** with a plain white judgement line. Press **M** or tap the mode label at the top left to switch between Cy2 and Cy2catch. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of note heads. The line still spans the screen.
 
 | View | How to play |
 | --- | --- |
@@ -17,7 +17,7 @@ In **Cy2catch**, touch a yellow link or slide through it during its hit window t
 
 **Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Cy2. M switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
-**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links in Cy2catch and holds that cross a reversal have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. The head fades in over 90% of the approach time, independently of OD.
+**Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links in Cy2catch and long holds have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. The head fades in over 90% of the approach time, independently of OD.
 
 Animation times below describe the normal four-beat sweep. Note entrances, ring motion, bar transitions and hit and miss effects follow the distance travelled by the judgement line, including through reversals. At steady tempo, Double Length covers those distances in half the time. For example, a default note appears 500 ms before the beat and its ring closes from 90 ms to 10 ms before the beat. Hit windows and hold deadlines stay on the song clock.
 
@@ -25,7 +25,7 @@ The approach ring starts expanding and fading in 20% of the way through the appr
 
 When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Taps fade out in place over 300 ms, starting 200 ms before the miss deadline and finishing 100 ms after it. The outgoing fade starts no earlier than the early Good boundary. At fast approaches it can overlap the entrance. You can still hit them throughout the usual timing window. Uncaught chain links and unpressed short holds fade out over 240 ms after their hit window closes. Uncaught links still score Meh.
 
-Song select shows **Taps**, **Short Holds** and **Long Holds** for the converted difficulty. Taps include chain links. A hold counts as long if the judgement line reverses during it. The three counts add up to the number of playable notes.
+Song select shows **Taps**, **Short Holds** and **Long Holds** for the converted difficulty. Taps include chain links. A long hold needs visible travel in both directions. A hold that barely crosses a boundary stays short. The three counts add up to the number of playable notes.
 
 Select **Hard Rock** for smaller notes, shorter previews and osu!standard's Hard Rock accuracy adjustment. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
 
@@ -66,7 +66,7 @@ Leave a setting off to keep its usual behaviour. For example, if you only change
 ### Conversion mods
 
 - **Hold Off (HO)** under **Mods → Conversion** replaces every short and long hold with a tap at its start. Double holds become double taps. There is no extra tap at release.
-- **Double Length (DL)** under **Mods → Conversion** moves the judgement line from one edge to the other in two beats, half the usual four-beat bar. Music speed, note timings, judgement windows and score multiplier stay the same. Holds crossing a new reversal become gold long holds.
+- **Double Length (DL)** is ranked in Cy2Osu! and appears under **Mods → Conversion**. It moves the judgement line from one edge to the other in two beats, half the usual four-beat bar. Music speed, note timings, judgement windows and score multiplier stay the same. The new reversal points can change which holds appear gold.
 
 - **Target Practice (TP)** converts the map to single taps on the beat. Targets grow and brighten before the beat. Missing a target triggers the practice fail condition. Set a seed to repeat positions or turn off the metronome in the mod settings.
 - **Mirror (MR)** flips lanes horizontally by default. Vertical reflection also reverses the judgement line and holds so the line reaches each note at the original time. Choose both axes to combine the effects.
@@ -86,7 +86,7 @@ These mods change visibility and scoring. The current star formula does not esti
 | Mod | Behaviour |
 | --- | --- |
 | Local Replay (LR) | Watch a saved play on this computer. |
-| Autoplay (AT) | Starts in Cy2catch. Press M or tap the mode label to switch while Autoplay keeps playing. |
+| Autoplay (AT) | Starts in the main Cy2 mode. |
 | Cinema (CN) | Play the beatmap in the background with the playfield and HUD hidden. |
 | Half Length (HL) | Under **Fun**, the line takes eight beats to cross the field. At steady tempo, animations last twice as long, so the default preview lasts 2,000 ms. Music speed and hit timing stay unchanged. Cannot be combined with Double Length. |
 | Muted (MU) | Fade music with combo. Configure the combo threshold, inverse muting, hitsounds and metronome. |
@@ -185,7 +185,7 @@ The graph uses the initial press for successful holds, even if an early release 
 
 For both hold types, press when the line reaches the head and hold until the white progress ring closes. Short bars fade in over 72% of the approach time (720 ms by default) at full length and width with both ends fixed. Long bars fade in over 36%. Each short bar extends up to 32 scaled playfield units beyond its timed length, stopping at the top or bottom boundary. Its fill and progress ring finish together at the original release time. Short bars normally reach 75% opacity. A press brightens the bar to 100% over 60 ms, then it settles back over 150 ms. The bar and head fade out in place over 160 ms on success or 240 ms on a miss, including a missed early release. The fill uses the note colour with 50% less saturation and 40% more brightness. The striped long-hold bar opens gradually to its full playing width by the beat. Pressing early keeps the opening animation running. The bar narrows slowly at first, then quickly contracts to 25% of its playing width at release. It shrinks from 18 to 2 scaled units over the next 160 ms.
 
-**Double notes** appear as two heads on the same horizontal line. Press any two different hit keys together (for example, D + K). For double holds, keep both down until the rings close. Each side scores independently. Repeating one key cannot clear both heads. For mixed chords, presses are assigned from left to right. Use the Auto mod to generate a Cy2catch playthrough.
+**Double notes** appear as two heads on the same horizontal line. Press any two different hit keys together (for example, D + K). For double holds, keep both down until the rings close. Each side scores independently. Repeating one key cannot clear both heads. For mixed chords, presses are assigned from left to right. Autoplay starts in Cy2.
 
 ## Install Cy2Osu!
 
@@ -274,17 +274,18 @@ Tests run a headless playfield and optionally decode supplied files through laze
 
 Use Python 3.9+ and the .NET 10 SDK. Set `LazerDir` to the absolute path of the compatible client assemblies, using the platform instructions above. The macOS default is detected automatically. Run `python3 release.py` or `py -3 release.py` on Windows. Add `@maps.txt` to include a list of absolute beatmap paths.
 
-The script stages public source files in a temporary folder, builds with warnings treated as errors, checks the assembly and runs the headless tests. It writes the standalone DLL, desktop ZIP, matching source ZIP and SHA-256 list under `dist/Cy2Osu-1.1.0/`. Publish the matching source alongside the binary. Do not upload the build output folder or the entire working directory.
+The script stages public source files in a temporary folder, builds with warnings treated as errors, checks the assembly and runs the headless tests. It writes the standalone DLL, desktop ZIP, matching source ZIP and SHA-256 list under `dist/Cy2Osu-1.1.1/`. Publish the matching source alongside the binary. Do not upload the build output folder or the entire working directory.
 
 ## Gameplay details
 
-- Four beats per sweep by default, two with Double Length or eight with Half Length, continuous through tempo changes. Slider velocity changes are ignored.
+- Four beats per sweep by default, two with Double Length or eight with Half Length, continuous through tempo changes. Slider velocity changes do not affect the judgement line.
+- Each osu!standard slider becomes a continuous hold through its final span. Slider ticks and reverse arrows add no extra presses or judgements. The judgement line’s own turns determine the hold style.
 - On osu!standard maps, isolated combo starts and every eighth beat on the sweep grid can become doubles. Generated doubles are spaced at least four beats apart. The converter leaves 180 ms clear before and after the entire note, skips links and existing chords, and never generates triples. Native mania patterns keep their original timing.
 - The converter keeps the first four notes starting at each timestamp. Holds started earlier do not use up those four slots.
 - The converter shifts crowded notes horizontally before play. Timing and height stay fixed. It reserves space for holds and judgement text. In extremely dense runs, notes at different times may overlap when no gap is available. Simultaneous heads stay separate.
 - Holding a key never counts as a second press.
 - Four or more consecutive single taps no more than 140 ms and 30% of the field apart become catch links in Cy2catch.
-- A single-direction hold uses mauve (`#A15A8B`) for upward travel and red (`#904948`) for downward travel, even if it starts or ends at a boundary. A full-height gold bar appears only when the line changes direction during the hold. Its ring advances with elapsed hold time. The game treats turns within 0.5 ms of either endpoint as boundary contact. Beatmap timestamps can land just outside that tolerance, so two holds that look identical can have different styles.
+- Short holds use mauve (`#A15A8B`) for upward travel and red (`#904948`) for downward travel. When a hold crosses one turn, the line must travel more than one normal note radius on each side of the turn for the bar to appear gold. Otherwise the short bar follows the longer movement. A hold that barely crosses both ends of a single sweep also stays short. The game uses the same reference size across resolutions and Hard Rock. Hold until the original release time in every case.
 - M toggles the yellow catch strip. The judgement line stays full width in both modes.
 - Original geometric graphics. Custom skin support and tuning the chart patterns and hit windows are future work.
 

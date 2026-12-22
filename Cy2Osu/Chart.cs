@@ -92,13 +92,30 @@ public sealed class Sweep
     public Rail HoldRail(double start, double end)
     {
         if (end <= start) return new Rail(At(start), At(start), false);
-        // Require motion on both sides of a turn. Legacy timestamps are rounded
-        // to milliseconds, so a turn within half a millisecond of an endpoint counts as contact.
         double firstTurn = SweepAtStart(start) + 1;
-        if (firstTurn >= BeatAt(end - rounding) / beatsPerSweep)
+        double lastTurn = Math.Ceiling(BeatAt(end - rounding) / beatsPerSweep) - 1;
+        if (firstTurn > lastTurn)
             return new Rail(At(start), At(end), false);
 
+        // A turn needs visible travel beyond the head on both sides. Use the
+        // layout reference so window size and Hard Rock cannot change the chart.
+        double clearance = NoteAppearance.Normal.Diameter / (2 * NoteLayout.Height * travel);
+        double before = firstTurn - BeatAt(start) / beatsPerSweep;
+        double after = BeatAt(end) / beatsPerSweep - lastTurn;
         bool down = (firstTurn % 2 != 0) != inverted;
+        float boundary = down ? 1 - Margin : Margin;
+
+        if (firstTurn == lastTurn && Math.Min(before, after) <= clearance)
+        {
+            // Keep the head fixed. Equal excursions would give identical endpoints,
+            // so use the incoming leg on ties and let the short bar reach the turn.
+            return new Rail(At(start), before >= after ? boundary : At(end), false);
+        }
+
+        // Two obscured turns can bracket a single visible edge-to-edge sweep.
+        if (lastTurn == firstTurn + 1 && before <= clearance && after <= clearance)
+            return new Rail(At(start), down ? Margin : 1 - Margin, false);
+
         return down ? new Rail(Margin, 1 - Margin, true) : new Rail(1 - Margin, Margin, true);
     }
 }

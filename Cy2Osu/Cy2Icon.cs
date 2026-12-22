@@ -32,11 +32,13 @@ internal static class ModIcons
 
 public sealed partial class Cy2Icon : CompositeDrawable
 {
-    private const float diameter = .86f;
+    // Reference toolbar screenshot: 56 px outer circle and 5 px rim on a 61 px line.
+    private const float diameter = 56f / 61;
+    private const float rim = 5f / 61;
     private const float stroke = 10f / 90;
     private const float gap = 5f / 90;
     // Leave a clear gap between the rounded ends and the centre stroke.
-    private static readonly float halfArc = MathF.Acos((stroke + gap) / ((diameter - stroke) / 2)) * 180 / MathF.PI;
+    private static readonly float halfArc = MathF.Acos((stroke + rim + 2 * gap) / (diameter - rim)) * 180 / MathF.PI;
 
     // The toolbar loads before song selection, including when LR is the first play.
     [osu.Framework.Allocation.BackgroundDependencyLoader(true)]
@@ -76,6 +78,6 @@ public sealed partial class Cy2Icon : CompositeDrawable
         Anchor = Anchor.Centre, Origin = Anchor.Centre,
         RelativeSizeAxes = Axes.Both, Size = new Vector2(diameter),
         Rotation = centreAngle - halfArc, Progress = halfArc / 180,
-        InnerRadius = 2 * stroke / diameter, RoundedCaps = true
+        InnerRadius = 2 * rim / diameter, RoundedCaps = true
     };
 }

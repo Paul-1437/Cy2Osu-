@@ -15,6 +15,7 @@ public sealed class Cy2ModDoubleLength : Mod, IApplicableToBeatmapConverter
     public override Type[] IncompatibleMods => [typeof(Cy2ModHalfLength)];
     public override string Name => "Double Length";
     public override string Acronym => "DL";
+    public override bool Ranked => true;
     public override ModType Type => ModType.Conversion;
     public override IconUsage? Icon => ModIcons.DoubleLength;
     public override LocalisableString Description => "The judgement line crosses the field in two beats instead of four.";

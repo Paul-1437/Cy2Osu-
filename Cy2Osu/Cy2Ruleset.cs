@@ -218,8 +218,8 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
     public override PlayfieldAdjustmentContainer CreatePlayfieldAdjustmentContainer() => new Frame();
     protected override osu.Game.Input.Handlers.ReplayInputHandler CreateReplayInputHandler(osu.Game.Replays.Replay replay)
     {
-        // Generated plays steer the Cy2catch strip instead of pressing chain links.
-        if (replay is LocalReplays.LegacyReplay || automated)
+        // Autoplay starts in Cy2. Field judges generated links in either mode.
+        if (replay is LocalReplays.LegacyReplay || cinema)
             ((Field)Playfield).StartCatchReplay(replay is LocalReplays.LegacyReplay);
         if (replay is UnavailableReplay missing)
             ((Field)Playfield).ShowReplayError(missing.Reason);
@@ -228,6 +228,7 @@ public partial class Stage(Cy2Ruleset ruleset, IBeatmap map, IReadOnlyList<Mod> 
     protected override Playfield CreatePlayfield() => new Field(Sweep.For(Beatmap, flipVertical),
         Beatmap.HitObjects.FirstOrDefault()?.Diameter ?? NoteAppearance.Normal.Diameter) { Automated = automated };
     private readonly bool automated = mods?.Any(m => m is Cy2ModAutoplay or Cy2ModCinema) == true;
+    private readonly bool cinema = mods?.Any(m => m is Cy2ModCinema) == true;
     private readonly bool flipVertical = mods?.OfType<Cy2ModMirror>().Any(m => m.Vertical) == true;
     private readonly bool traceable = mods?.Any(m => m is ModTraceable) == true;
 

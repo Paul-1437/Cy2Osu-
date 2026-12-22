@@ -91,8 +91,34 @@ foreach (double turn in new[] { 1500d, 2500d })
             bar.Children[1].Colour.Equals((ColourInfo)Colour4.FromHSV(hsv.X, hsv.Y * .5f, hsv.Z * 1.4f, .75f)),
             "Short hold fill should be half as saturated and 40% brighter with 75% opacity");
     }
-    Check(sweep.HoldRail(turn - 1, turn + 1).Full && sweep.HoldRail(turn, turn + 1001).Full,
-        "Movement in both directions requires a gold hold");
+    Check(!sweep.HoldRail(turn - 1, turn + 1).Full && !sweep.HoldRail(turn, turn + 1001).Full &&
+          !sweep.HoldRail(turn - 10, turn + 1010).Full && sweep.HoldRail(turn - 200, turn + 1010).Full,
+        "Only visible changes of direction require a gold hold");
+}
+foreach (var length in Enum.GetValues<SweepLength>())
+foreach (bool mirror in new[] { false, true })
+{
+    var path = new Sweep(new ControlPointInfo(), mirror, length);
+    double span = (int)length * 500;
+    double radius = span * NoteAppearance.Normal.Diameter / (2 * NoteLayout.Height * (1 - 2 * Sweep.Margin));
+    foreach (double turn in new[] { span, 2 * span })
+    {
+        Check(path.HoldRail(turn - radius - 1, turn + radius + 1).Full,
+            "Both legs clear the head");
+        foreach (var (before, after) in new[] { (radius - 1, span / 3), (span / 3, radius - 1), (10d, 10d) })
+        {
+            var note = new Pulse { StartTime = turn - before, EndTime = turn + after };
+            using var bar = new HoldBar(path, note);
+            bar.SetProgress(NoteLayout.Height, turn);
+            bool pointsUp = before >= after ? path.IsMovingDown(turn) : !path.IsMovingDown(turn);
+            Check(!bar.Full && bar.Y == 0 && bar.Height > 0 &&
+                (bar.Rotation == 180) == pointsUp &&
+                Math.Abs(bar.FilledHeight / bar.Height - before / (before + after)) < .001,
+                "Short bar follows the longer leg and fills across the turn");
+            bar.SetProgress(NoteLayout.Height, note.EndTime);
+            Check(bar.FilledHeight == bar.Height, "Short bar fills at the original release");
+        }
+    }
 }
 foreach (bool inverted in new[] { false, true })
 foreach (bool doubleLength in new[] { false, true })
@@ -551,6 +577,39 @@ Console.WriteLine($"PASS {bindings.Count - 5} Cy2catch hit keys and four rebinda
 using (var stage = new Stage(rules, new Beatmap<Pulse>(), []))
 using (var frame = stage.CreatePlayfieldAdjustmentContainer())
     Check(frame.Width == 1 && frame.RelativeSizeAxes.HasFlag(Axes.X), "Full-width playfield");
+// Two 300-unit sliders at 100 units per beat. Nearby taps prevent generated doubles.
+using (var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("""
+    osu file format v14
+
+    [General]
+    Mode: 0
+
+    [Difficulty]
+    SliderMultiplier:1
+    SliderTickRate:1
+
+    [TimingPoints]
+    0,500,4,2,0,100,1,0
+
+    [HitObjects]
+    64,192,900,1,0
+    100,192,1000,2,0,L|400:192,1,300
+    64,192,2900,1,0
+    100,192,3000,2,0,L|400:192,2,300
+    """)))
+using (var reader = new LineBufferedReader(stream))
+{
+    var raw = Decoder.GetDecoder<Beatmap>(reader).Decode(reader);
+    var working = new FlatWorkingBeatmap(raw);
+    foreach (Mod[] enabled in new Mod[][] { [], [new Cy2ModDoubleLength()] })
+    {
+        var map = (Beatmap<Pulse>)working.GetPlayableBeatmap(rules.RulesetInfo, enabled);
+        Check(map.HitObjects.Select(n => (n.StartTime, n.EndTime)).SequenceEqual(
+            [(900d, 900d), (1000d, 2500d), (2900d, 2900d), (3000d, 6000d)]),
+            "Slider ticks and repeats must preserve one continuous hold per slider");
+    }
+}
+Console.WriteLine("PASS slider ticks and reverse arrows with and without DL");
 foreach (var path in args.SelectMany(a => a.StartsWith("@") ? File.ReadLines(a[1..]) : new[] { a }))
 {
     using var stream = File.OpenRead(path);
@@ -1413,13 +1472,14 @@ partial class Smoke : osu.Framework.Game
                 throw new Exception("Expected two opposing arcs and a bold judgement line");
             foreach (var arc in arcs)
             {
-                double radius = (arc.DrawWidth - iconLine.DrawHeight) / 2;
-                double gap = radius * Math.Cos(arc.Progress * Math.PI) - iconLine.DrawHeight;
+                double rim = arc.DrawWidth * arc.InnerRadius / 2;
+                double radius = (arc.DrawWidth - rim) / 2;
+                double gap = radius * Math.Cos(arc.Progress * Math.PI) - (iconLine.DrawHeight + rim) / 2;
                 if (!arc.RoundedCaps || Math.Abs(Math.IEEERemainder(arc.Rotation + 180 * arc.Progress, 180)) > .001 ||
                     gap * icon.Scale.Y < 1 || Math.Abs(arc.DrawWidth - arc.DrawHeight) > .001f ||
-                    Math.Abs(arc.DrawWidth / iconLine.DrawWidth - .86f) > .001f ||
-                    Math.Abs(arc.DrawWidth * arc.InnerRadius / 2 - iconLine.DrawHeight) > .001f)
-                    throw new Exception($"Expected rounded arcs and equal strokes, got angle {arc.Rotation}, sweep {arc.Progress}, gap {gap}");
+                    Math.Abs(arc.DrawWidth / iconLine.DrawWidth - 56f / 61) > .001f ||
+                    Math.Abs(rim / iconLine.DrawWidth - 5f / 61) > .001f)
+                    throw new Exception($"Expected rounded arcs matching the reference circle, got angle {arc.Rotation}, sweep {arc.Progress}, gap {gap}");
             }
             if (!a.Core.Colour.Equals((ColourInfo)Colour4.FromHex("43877E")))
                 throw new Exception("Downward taps should be teal");

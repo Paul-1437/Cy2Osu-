@@ -46,8 +46,8 @@ static class GameplayMods
               rules.GetAutoplayMod() is Cy2ModAutoplay && score.CalculateFor([local]) == 1, "Local Replay registration");
         var dl = mods["DL"];
         mods.Remove("DL");
-        check(dl is Cy2ModDoubleLength && dl.Type == ModType.Conversion && dl.DeepClone().Equals(dl)
-              && score.CalculateFor([dl]) == 1, "Double Length registration, cloning and score");
+        check(dl is Cy2ModDoubleLength && dl.Ranked && dl.DeepClone().Ranked && dl.Type == ModType.Conversion && dl.DeepClone().Equals(dl)
+              && score.CalculateFor([dl]) == 1, "Double Length ranked status, registration, cloning and score");
         var hl = mods["HL"];
         mods.Remove("HL");
         check(hl is Cy2ModHalfLength && hl.Type == ModType.Fun && hl.DeepClone().Equals(hl)
@@ -93,7 +93,8 @@ static class GameplayMods
                 pair.First.StartTime == pair.Second.StartTime && pair.First.EndTime == pair.Second.EndTime &&
                 pair.First.Height == path.At(pair.First.StartTime) && pair.First.HitRadiusMs == pair.Second.HitRadiusMs),
                 "HL aligns heads without retiming notes or judgements");
-            check(!path.HoldRail(1750, 2250).Full && path.HoldRail(3750, 4250).Full &&
+            check(!path.HoldRail(1750, 2250).Full && !path.HoldRail(3750, 4250).Full &&
+                path.HoldRail(3400, 4600).Full &&
                 slower.HitObjects[0].PreviewDuration == 2000, "HL hold turns and preview lifetime");
         }
         Console.WriteLine("PASS Half Length conversion, tempo changes, input timing, holds and playfield");
