@@ -1,5 +1,7 @@
 # Cy2Osu!
 
+Cytus II gameplay in Osu, compatible to all existing Osu! beatmaps!
+
 [Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
 
 Community desktop ruleset for osu!(lazer). See the [1.1.1 release notes](RELEASE.md) for compatibility and installation. Play starts in **Cy2** with a plain white judgement line. Press **M** or tap the mode label at the top left to switch between Cy2 and Cy2catch. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of note heads. The line still spans the screen.
@@ -9,25 +11,24 @@ Community desktop ruleset for osu!(lazer). See the [1.1.1 release notes](RELEASE
 | Cy2 | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
 | Cy2catch | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
 
-**Touch controls** work on devices where lazer delivers native touch events. Tap a note head when the line reaches it. For a hold, keep that finger down until the progress ring closes. Use separate fingers for simultaneous notes. Lifting one finger releases only its own hold.
-
-In **Cy2catch**, touch a yellow link or slide through it during its hit window to score Perfect immediately. No particular swipe direction or speed is required. A finger already covering the link catches it when the window opens. Gold long holds still need a press and hold. The yellow strip hides during touch play and returns when you steer with the mouse or keys.
-
-**Steer the yellow strip in Cy2catch** with the mouse or hold **Z / ←** to move left and **X / →** to move right. Line up the centre of a gold link anywhere along the strip as the line reaches it. Releasing the keys leaves the strip in place until you move the mouse horizontally.
-
 **Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Cy2. M switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
 
 **Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links in Cy2catch and long holds have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. The head fades in over 90% of the approach time, independently of OD.
 
 Animation times below describe the normal four-beat sweep. Note entrances, ring motion, bar transitions and hit and miss effects follow the distance travelled by the judgement line, including through reversals. At steady tempo, Double Length covers those distances in half the time. For example, a default note appears 500 ms before the beat and its ring closes from 90 ms to 10 ms before the beat. Hit windows and hold deadlines stay on the song clock.
 
-The approach ring starts expanding and fading in 20% of the way through the approach (800 ms before the beat by default). It expands to twice the visible head diameter and finishes fading in alongside the head at 90% of the approach, targeting 75% opacity. It closes slowly at first, then accelerates through the last part of the contraction. It starts closing with 18% of the approach time left and meets the rim with 2% left (180 ms and 20 ms before the beat by default). Tap heads reach full size with 5% of the approach time left (50 ms by default). Hold heads keep growing until the beat. Thin rings can cross in tight chords or extend into the side margins.
-
 When you press a tap within the Good window (including Perfect), its white outline contracts into the centre over 90 ms. Taps fade out in place over 300 ms, starting 200 ms before the miss deadline and finishing 100 ms after it. The outgoing fade starts no earlier than the early Good boundary. At fast approaches it can overlap the entrance. You can still hit them throughout the usual timing window. Uncaught chain links and unpressed short holds fade out over 240 ms after their hit window closes. Uncaught links still score Meh.
 
 Song select shows **Taps**, **Short Holds** and **Long Holds** for the converted difficulty. Taps include chain links. A long hold needs visible travel in both directions. A hold that barely crosses a boundary stays short. The three counts add up to the number of playable notes.
 
 Select **Hard Rock** for smaller notes, shorter previews and osu!standard's Hard Rock accuracy adjustment. Select **Easy** for larger notes, longer previews, wider hit windows and gentler HP drain.
+
+
+**Touch controls** work on devices where lazer delivers native touch events. Tap a note head when the line reaches it. For a hold, keep that finger down until the progress ring closes. Use separate fingers for simultaneous notes. Lifting one finger releases only its own hold.
+
+In **Cy2catch**, touch a yellow link or slide through it during its hit window to score Perfect immediately. No particular swipe direction or speed is required. A finger already covering the link catches it when the window opens. Gold long holds still need a press and hold. The yellow strip hides during touch play and returns when you steer with the mouse or keys.
+
+**Steer the yellow strip in Cy2catch** with the mouse or hold **Z / ←** to move left and **X / →** to move right. Line up the centre of a gold link anywhere along the strip as the line reaches it. Releasing the keys leaves the strip in place until you move the mouse horizontally.
 
 | Setting | Note diameter | Appears before the beat | Long bar fade-in |
 | --- | ---: | ---: | ---: |
