@@ -2,16 +2,16 @@
 
 Cytus II gameplay in Osu, compatible to all existing Osu! beatmaps!
 
-[Install on Windows, Linux or macOS](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
+[Install](#install-cy2osu) · [Play your first map](#play-your-first-map) · [Build from source](#build-and-verify)
 
 Community desktop ruleset for osu!(lazer). See the [1.1.1 release notes](RELEASE.md) for compatibility and installation. Play starts in **Cy2** with a plain white judgement line. Press **M** or tap the mode label at the top left to switch between Cy2 and Cy2catch. White borders and tick marks show where the white judgement line reverses. Every note stays in its assigned position, even during a switch. The outer 5% on each side stays clear of note heads. The line still spans the screen.
 
 | View | How to play |
 | --- | --- |
 | Cy2 | Watch the line and tap when the outer ring closes on the note. Mouse position is ignored. |
-| Cy2catch | Tap when the moving line reaches a note. Catch gold links with the yellow strip or tap them like other notes. |
+| Cy2catch | Catch gold links with the yellow strip or tap them like other notes. A secret mode that is off by default. |
 
-**Any hit key works for any lane.** Try **D F J K** or **A S K L**. The four steering keys also work as hit keys in Cy2. M switches modes. Esc pauses. Tab, function keys, modifiers, and system shortcuts remain available to lazer and your operating system.
+**Any hit key works for any lane.** Use **D F J K** or any 4 keys you like! Click M to switch to a catch mode.
 
 **Blue taps and mauve short holds point up. Teal taps and red short holds point down.** A note right at a reversal uses the new direction. All circular outlines and approach circles are white. Chain links in Cy2catch and long holds have gold heads. Each visible note has a smaller inner circle with 50% less saturation and 50% more brightness, capped at maximum brightness. The head fades in over 90% of the approach time, independently of OD.
 
